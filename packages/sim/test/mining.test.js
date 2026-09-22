@@ -25,6 +25,41 @@ const quiet = { error: () => {}, warn: () => {}, log: () => {} };
  * it, because nothing in the suite covered mining mode's rules at all before.
  */
 
+
+/**
+ * Stop every OTHER seat doing anything, so a measurement measures one thing.
+ *
+ * The economy tests below want to know what a node pays. That is an invariant
+ * of the node, not of whatever the neighbours happen to be doing — but they
+ * were written when bots needed fifteen soldiers before a squad could move, so
+ * in practice nobody reached the node inside a ten-second window and the
+ * isolation was accidental rather than real.
+ *
+ * Squads now deploy at SQUAD_BATCH, so bots field one roughly three times
+ * sooner, and a wandering enemy started contesting the node mid-measurement.
+ * The result was a test that passed or failed depending on the weather:
+ * measured payouts ranged from 0.095 to 1.0 across consecutive runs.
+ *
+ * Quiescing the rest of the world makes the isolation explicit. The balance
+ * change is real and intended; this test simply should never have depended on
+ * it.
+ */
+function quiesceOthers(sim, keepId) {
+  for (const [id, p] of sim.state.players) {
+    if (id === keepId) continue;
+    p.isBot = false;                 // stops the AI queueing or ordering anything
+    p.base.soldierQueue.length = 0;
+    p.base.wallQueue.length = 0;
+  }
+  // Clear anything already on the map that does not belong to the seat we are
+  // measuring, so nothing is mid-march when the clock starts.
+  for (const [sid, s] of sim.state.soldiers) {
+    if (s.ownerId !== keepId) { sim.state.soldiers.delete(sid); sim.state.freeId(sid); }
+  }
+  for (const [gid, g] of sim.state.groups) {
+    if (g.ownerId !== keepId) { sim.state.groups.delete(gid); sim.state.freeId(gid); }
+  }
+}
 /** Spawn a formed squad of `n` soldiers for `ownerId` centred on (x, y). */
 function squadAt(sim, ownerId, n, x, y) {
   const st = sim.state;
@@ -65,6 +100,7 @@ test('a held node pays a flat rate, no matter how big the army sitting on it', (
     const node = firstNode(sim);
     const owner = sim.state.players.get('p0');
     owner.isBot = false;                 // a bot would spend the gold we mean to count
+    quiesceOthers(sim, 'p0');            // …and a neighbour would contest the node
     occupy(sim, node, 'p0', crowd);
 
     // Let the capture finish.
@@ -102,6 +138,9 @@ test('a held node pays a flat rate, no matter how big the army sitting on it', (
 test('nodes never spawn soldiers of their own', () => {
   const sim = new Simulation({ mode: 'mining', logger: quiet });
   const node = firstNode(sim);
+  const owner = sim.state.players.get('p0');
+  owner.isBot = false;
+  quiesceOthers(sim, 'p0');   // growth must be attributable to the node alone
   occupy(sim, node, 'p0', 2);
 
   // Hold it for four minutes — far longer than the old spawn interval.
@@ -128,6 +167,7 @@ test('nodes never spawn soldiers of their own', () => {
 test('a node is released when its owner dies', () => {
   const sim = new Simulation({ mode: 'mining', logger: quiet });
   const node = firstNode(sim);
+  quiesceOthers(sim, 'p0');   // nobody else may contest the capture we rely on
   occupy(sim, node, 'p0', 2);
   for (let i = 0; i < 200; i++) sim.step(TICK_MS);
   assert.equal(node.ownerId, 'p0');

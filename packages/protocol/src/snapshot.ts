@@ -59,7 +59,11 @@ const Q_SCALE = Q_MAX / WORLD;
 const UNIT_TYPES = ['grunt', 'sentinel', 'saboteur', 'vanguard'] as const;
 const STATUSES   = ['idle', 'moving', 'attacking', 'defending', 'farming'] as const;
 const SPECS      = [null, 'bastion', 'warmonger', 'prospector'] as const;
-const MODES      = ['ffa', 'team', 'mining'] as const;
+// 'garrison' is APPENDED, never inserted: these are wire indices, so adding at
+// the end leaves 0/1/2 meaning exactly what they meant to every existing build.
+// It is a practice-only mode today (the worker sends plain objects, not this
+// encoding), but listing it here stops that being a trap if it ever goes online.
+const MODES      = ['ffa', 'team', 'mining', 'garrison'] as const;
 
 const idx = <T,>(arr: readonly T[], v: T) => { const i = arr.indexOf(v); return i < 0 ? 0 : i; };
 

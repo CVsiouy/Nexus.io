@@ -1,8 +1,9 @@
 import { Soldier, Turret } from '../entities.js';
 import {
   SOLDIER_DEFS, TURRET_DEFS, MAX_TURRETS_PER_BASE, GARRISON_MAX,
+  SQUAD_BATCH, garrisonMode,
 } from '../constants.js';
-import { addSoldierToNearestGroup } from './GroupSystem.js';
+import { addSoldierToNearestGroup, releaseBatch } from './GroupSystem.js';
 import { addWallCell, canAddWall } from '../walls.js';
 
 /**
@@ -43,10 +44,26 @@ export class ProductionSystem {
     base.soldierBuildTimer = 0;
     base.gold -= def.cost;
 
-    // Hold new soldiers in the garrison first (safe inside the base). Once it's
-    // full they spawn to the field and join the home defending squad.
-    if (head.type === 'grunt' && base.garrison < GARRISON_MAX) {
+    // Where new soldiers go.
+    //
+    // GARRISON MODE (the old rules, now its own match type): held inside the
+    // base until fifteen, then released by hand.
+    //
+    // EVERYWHERE ELSE: they gather only to SQUAD_BATCH and then walk out on
+    // their own as a squad you can move. The garrison counter still exists as
+    // the staging buffer — it is just never allowed above five, and empties
+    // itself, so the player never has to know it is there.
+    if (head.type === 'grunt') {
+      const cap = garrisonMode(state) ? GARRISON_MAX : SQUAD_BATCH;
       base.garrison++;
+      if (!garrisonMode(state) && base.garrison >= cap) {
+        releaseBatch(state, base);
+      } else if (base.garrison > cap) {
+        // Garrison mode, already full: overflow goes to the field as before.
+        base.garrison = cap;
+        const sol = this._emitSoldier(state, player, head.type);
+        addSoldierToNearestGroup(state, sol);
+      }
     } else {
       const sol = this._emitSoldier(state, player, head.type);
       addSoldierToNearestGroup(state, sol);

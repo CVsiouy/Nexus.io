@@ -4,36 +4,37 @@
  *
  * Three teaching surfaces exist and they do different jobs:
  *
- *   tutorial.js  Eight cards read BEFORE playing, from HOW TO PLAY. Ideas, not
+ *   tutorial.js  Cards read BEFORE playing, from HOW TO PLAY. Ideas, not
  *                controls. Never opens by itself.
- *   firstRun.js  THIS. A short walkthrough during the match, naming each button
- *                in the order it becomes useful.
+ *   firstRun.js  THIS. A short walkthrough during the match that POINTS AT the
+ *                button it is talking about.
  *   tips.js      Afterwards. Fires each lesson the first time it is true for
  *                that player, in whatever order that happens.
  *
- * IT RENDERS WHERE MESSAGES RENDER, and while it is running **messages are
- * silenced entirely** (the gate is in Game.showNotice, so it covers contextual
- * tips and simulation notifications alike). Two things that look identical,
- * arriving in the same corner, read as one contradictory thing — and the
- * tutorial is the one that must win, because it is asking for an action.
- * Nothing is lost by holding the rest: tips are re-evaluated continuously, so
- * one still true when the tutorial ends simply fires then.
+ * IT RENDERS WHERE MESSAGES RENDER, and while it is running messages are
+ * silenced entirely (the gate is in Game.showNotice). Two things that look
+ * identical arriving in the same corner read as one contradictory thing.
  *
- * ADVANCING. Steps that ask for an action clear themselves the moment the
- * player does it; explanation steps wait for Next. Prev always works. A step
- * already satisfied is never left sitting on screen — which is the failure of
- * a pure Next/Prev tutorial, where a player who acts ahead of the script is
- * told to do something they already did.
+ * TEXT WAS NOT ENOUGH. Every step may name a `target` — the id of a real HUD
+ * element — and an arrow plus a highlight ring is drawn against that element's
+ * LIVE bounding box. Measuring the real element is the point: the arrow lands
+ * wherever the button actually is, so it cannot drift the next time the HUD
+ * moves, and it survives a rotation because it re-measures.
  *
- * EVERY CONDITION READS ONLY THE PLAYER'S OWN STATE. `world.groups` holds all
- * eight players' squads, so the checks go through `groupsOf(playerId)` — a
- * naive `status === 'attacking'` scan over every group would tick the attack
+ * ADVANCING. A step that asks for an action clears itself when the player does
+ * it; explanation steps wait for Next. But a step must have been SHOWN before
+ * it may auto-retire — see `_seen`. Without that, a player who acted ahead of
+ * the script (very easy now that the opening is fast) saw the step flash past,
+ * which reads as the tutorial skipping a step. That was the reported bug.
+ *
+ * EVERY CONDITION READS ONLY THE PLAYER'S OWN STATE, through
+ * `groupsOf(playerId)` — a naive scan over `world.groups` would tick the attack
  * step over the instant any *bot* attacked anyone.
  *
- * Advisory only: nothing in this file sends a command.
+ * Advisory only: nothing here sends a command.
  */
 
-import { GARRISON_MAX } from '@basewar/sim';
+import { SQUAD_BATCH } from '@basewar/sim';
 
 const TOGGLE_KEY = 'basewar.tutorial';
 
@@ -47,48 +48,47 @@ export function setTutorialEnabled(on) {
 }
 
 /**
- * The script. Ordered so each button is named at the moment it first matters.
+ * The script.
  *
- * `done` is optional: a step with one is an action, a step without is an
- * explanation that waits for Next. Bosses arrive long after this is over, so
- * the boss step tells rather than asks.
+ * Much shorter than it was, because the garrison is gone: there is no hidden
+ * counter to explain and no rule about needing fifteen before you may move.
+ *
+ * `target` is a CSS selector for the thing being talked about. `keys` is shown
+ * only on desktop — telling a phone player to press WASD is worse than saying
+ * nothing.
  */
 const STEPS = [
-  {
-    text: 'Welcome. Tap <b>🏠 BASE</b> to centre the view on your mother base — use it any time you get lost.',
-    done: (w) => w.focusedBase,
-  },
   {
     text: 'This is your <b>mother base</b>. It mines gold on its own, and everything you build comes from here.',
   },
   {
-    text: 'Tap <b>⛏ UPGRADE</b> first. It raises your gold per second permanently, and it pays for everything that follows.',
+    text: 'Tap <b>⛏ UPGRADE</b> first — it raises your gold per second permanently, and pays for everything after it.',
+    target: '#mine-btn',
     done: (w) => w.mineLevel > w.mineLevel0,
   },
   {
-    text: 'Now tap <b>🔺 SOLDIER</b>. Each one trains and waits inside your base, in the garrison.',
-    done: (w) => w.queuedSoldiers > 0 || w.garrison > w.garrison0,
-  },
-  {
-    text: `Keep going until the garrison reaches <b>${GARRISON_MAX}</b>. A squad cannot leave your base until it has reached ${GARRISON_MAX} — below that it is stuck at home to defend.`,
-    done: (w) => w.garrison >= GARRISON_MAX || w.squads > 0,
-  },
-  {
-    text: `Tap <b>🏰 RELEASE</b> to send all ${GARRISON_MAX} out as one squad. The button pulses green when the garrison is full.`,
+    text: `Now tap <b>🔺 SOLDIER</b>. Soldiers come out in ${SQUAD_BATCH}s, as a squad you can move straight away.`,
+    target: '#build-panel [data-unit="grunt"]',
     done: (w) => w.squads > 0,
   },
   {
-    text: 'Tap <b>🧱 DEFENDER</b> to build walls around your base. Walls make you far harder to take, and they build alongside soldiers rather than blocking them.',
+    text: 'Look around the map to find your neighbours.',
+    target: '#joystick',
+    keys: 'WASD',
+    done: (w) => w.looked,
   },
   {
-    text: 'To attack: <b>tap your squad to select it, then tap an enemy base</b>. It will march there and fight whatever it meets.',
+    text: 'To attack: <b>tap your squad to select it, then tap an enemy base</b>. It marches there and fights whatever it meets.',
     done: (w) => w.attacking,
   },
   {
-    text: 'Last thing — a <b>boss</b> appears in the centre later on. Killing it grants permanent gold per second, but it takes three or four squads, not one. Good luck.',
+    text: 'Tap <b>🧱 DEFENDER</b> to ring your base with walls. Walls build alongside soldiers rather than blocking them.',
+    target: '#build-panel [data-unit="sentinel"]',
+  },
+  {
+    text: 'Last thing — a <b>boss</b> appears in the centre mid-match. Killing it grants permanent gold per second, but it takes several squads. Good luck.',
   },
 ];
-
 
 export class FirstRun {
   constructor() {
@@ -97,47 +97,58 @@ export class FirstRun {
     this.stepEl = document.getElementById('fr-step');
     this.prevEl = document.getElementById('fr-prev');
     this.nextEl = document.getElementById('fr-next');
+    this.keysEl = document.getElementById('fr-keys');
+    this.arrowEl = document.getElementById('fr-arrow');
+    this.ringEl  = document.getElementById('fr-ring');
 
     this.i = 0;
     this.active = false;
-    this._base = null;      // opening values, so "did it go UP" is answerable
-    this._holdAuto = false; // set by Back — see update()
+    this._base = null;       // opening values, so "did it go UP" is answerable
+    this._holdAuto = false;  // set by Back — see update()
+    this._seen = new Set();  // steps that have actually been on screen
 
     // Back parks the tutorial where the player put it. Without _holdAuto the
-    // very next frame re-advanced past the step they had just gone back to,
-    // because that step is complete and its `done` is still true — which is
-    // exactly why Back looked broken.
+    // next frame re-advanced past the step they had just returned to, because
+    // that step is complete and its `done` is still true.
     this.prevEl?.addEventListener('click', () => {
       if (this.i > 0) { this.i--; this._holdAuto = true; this._render(); }
     });
-    // Next hands control back to the auto-advance, so a player who steps back
-    // to re-read something is not stuck driving it by hand for the rest of it.
+    // Next hands control back to the auto-advance.
     this.nextEl?.addEventListener('click', () => { this._holdAuto = false; this._advance(); });
     document.getElementById('fr-skip')?.addEventListener('click', () => this.finish());
+
+    // The pointer is measured from live elements, so anything that moves the
+    // HUD has to re-measure it.
+    const reposition = () => this._position();
+    window.addEventListener('resize', reposition);
+    screen.orientation?.addEventListener?.('change', reposition);
   }
 
   /**
-   * Start of a match.
-   *
-   * MUST be called from startMatch(). The previous version wired this to
-   * _requeue() — the Play Again path — so on a first visit it never ran at all
-   * and the tutorial simply never appeared. That is the whole bug.
+   * Start of a match. MUST be called from startMatch() — wiring it only to the
+   * Play Again path is what once stopped it appearing at all.
    */
   reset() {
     this.i = 0;
     this._base = null;
     this._holdAuto = false;
+    this._seen.clear();
     this.active = !!this.el && tutorialEnabled();
     if (this.active) this._render();
-    else this.el?.classList.remove('vis');
+    else this._hide();
   }
 
   /** Finished or skipped — as far as memory goes they are the same. */
   finish() {
     this.active = false;
+    this._hide();
+    // No persistent "done" flag: the menu toggle is the only switch.
+  }
+
+  _hide() {
     this.el?.classList.remove('vis');
-    // No persistent "done" flag: the menu toggle is the only switch, so leaving
-    // a match and starting another shows it again while the toggle is on.
+    this.arrowEl?.classList.remove('vis');
+    this.ringEl?.classList.remove('vis');
   }
 
   _advance() {
@@ -149,18 +160,25 @@ export class FirstRun {
   /** Every frame, like Tips.update. Cheap, and mostly a no-op. */
   update(world, cam) {
     if (!this.active) return;
+
+    // The pointer tracks a live element, so it is re-measured every frame —
+    // the build strip shifts when a badge appears, and a stale arrow pointing
+    // at empty space is worse than no arrow.
+    this._position();
+
     if (this._holdAuto) return;   // the player pressed Back; leave them there
 
     const w = this._sample(world, cam);
-    if (!w) return;                  // dead, or not ready — hold this step
+    if (!w) return;               // dead, or not ready — hold this step
 
-    // A loop, not one step per frame: a player who already knows the game can
-    // satisfy three steps before the box has finished appearing, and stepping
-    // singly would walk them through a history of what they just did.
     let moved = false;
     while (this.i < STEPS.length) {
       const step = STEPS[this.i];
-      if (!step.done) break;         // explanation — waits for Next
+      if (!step.done) break;                 // explanation — waits for Next
+      // MUST have been seen. A step the player satisfied before it was ever
+      // displayed is indistinguishable from one they completed deliberately,
+      // so without this it flashes past and reads as a skipped step.
+      if (!this._seen.has(this.i)) break;
       let hit = false;
       try { hit = !!step.done(w); } catch { hit = false; }
       if (!hit) break;
@@ -174,19 +192,68 @@ export class FirstRun {
 
   _render() {
     if (!this.el) return;
+    const step = STEPS[this.i];
     this.el.classList.add('vis');
-    if (this.textEl) this.textEl.innerHTML = STEPS[this.i].text;
+    this._seen.add(this.i);
+    if (this.textEl) this.textEl.innerHTML = step.text;
     if (this.stepEl) this.stepEl.textContent = `${this.i + 1}/${STEPS.length}`;
     if (this.prevEl) this.prevEl.disabled = this.i === 0;
     if (this.nextEl) this.nextEl.textContent = this.i === STEPS.length - 1 ? 'Done' : 'Next ›';
+
+    // Keyboard hints are desktop-only: body.touch is set on the first real
+    // touch pointer and never removed.
+    if (this.keysEl) {
+      const show = step.keys && !document.body.classList.contains('touch');
+      this.keysEl.textContent = show ? step.keys : '';
+      this.keysEl.classList.toggle('vis', !!show);
+    }
+
+    this._position();
   }
 
   /**
-   * Flatten the world to the handful of facts the steps ask about.
+   * Put the arrow and ring on this step's target.
+   *
+   * Measured from getBoundingClientRect rather than from coordinates written
+   * down here, so it points at wherever the button actually is. A hidden or
+   * missing target simply gets no pointer — a step is still readable without
+   * one, and an arrow aimed at a zero-size box would sit in the corner.
+   */
+  _position() {
+    if (!this.active || !this.arrowEl || !this.ringEl) return;
+    const sel = STEPS[this.i]?.target;
+    const el = sel ? document.querySelector(sel) : null;
+    const r = el?.getBoundingClientRect();
+
+    if (!r || r.width === 0 || r.height === 0) {
+      this.arrowEl.classList.remove('vis');
+      this.ringEl.classList.remove('vis');
+      return;
+    }
+
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+
+    this.ringEl.style.left   = `${r.left - 6}px`;
+    this.ringEl.style.top    = `${r.top - 6}px`;
+    this.ringEl.style.width  = `${r.width + 12}px`;
+    this.ringEl.style.height = `${r.height + 12}px`;
+    this.ringEl.classList.add('vis');
+
+    // Approach from whichever side has room: an arrow above a button at the
+    // top of the screen would be off-screen.
+    const above = cy > window.innerHeight / 2;
+    this.arrowEl.style.left = `${cx}px`;
+    this.arrowEl.style.top  = `${above ? r.top - 10 : r.bottom + 10}px`;
+    this.arrowEl.classList.toggle('below', !above);
+    this.arrowEl.classList.add('vis');
+  }
+
+  /**
+   * Flatten the world to the few facts the steps ask about.
    *
    * Opening values are captured on the first sample so a step can ask "did this
-   * go UP" rather than "is this non-zero" — every base now starts with a
-   * garrison, so `garrison > 0` is true before the player has done anything.
+   * go UP" rather than "is this non-zero".
    */
   _sample(world, cam) {
     const me = world?.players?.get(world.playerId);
@@ -194,7 +261,11 @@ export class FirstRun {
     const base = me.base;
 
     if (!this._base) {
-      this._base = { mineLevel: base.mineLevel ?? 0, garrison: base.garrison ?? 0 };
+      this._base = {
+        mineLevel: base.mineLevel ?? 0,
+        camX: cam?.x ?? 0,
+        camY: cam?.y ?? 0,
+      };
     }
 
     let squads = 0;
@@ -205,20 +276,17 @@ export class FirstRun {
       if (g.status === 'attacking') attacking = true;
     }
 
-    let queuedSoldiers = 0;
-    for (const e of base.soldierQueue ?? []) queuedSoldiers += e.count ?? 0;
+    // "Looked around" means the view actually moved a meaningful distance —
+    // not a stray pixel from the camera easing toward the base on spawn.
+    const dx = (cam?.x ?? 0) - this._base.camX;
+    const dy = (cam?.y ?? 0) - this._base.camY;
 
     return {
-      // focusBase() sets this; startMatch leaves the camera on 'free', so it
-      // only becomes true once the player actually presses BASE (or Space).
-      focusedBase: cam?.focusType === 'base',
       mineLevel:  base.mineLevel ?? 0,
       mineLevel0: this._base.mineLevel,
-      garrison:   base.garrison ?? 0,
-      garrison0:  this._base.garrison,
-      queuedSoldiers,
       squads,
       attacking,
+      looked: Math.hypot(dx, dy) > 260,
     };
   }
 }

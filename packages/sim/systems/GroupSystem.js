@@ -363,6 +363,57 @@ export function releaseGarrison(state, base) {
   return g;
 }
 
+/**
+ * Send the staged batch out as a squad. The main game's replacement for
+ * releasing a garrison by hand.
+ *
+ * Batches JOIN the squad already sitting at home while it has room, rather than
+ * each starting its own. That is what makes a squad visibly grow 5 -> 10 -> 15
+ * before a fresh one begins; three separate squads of five would have the same
+ * soldiers achieve noticeably less, because this game rewards arriving
+ * together.
+ *
+ * A squad that has already marched off is left alone: only one near home is
+ * reinforced, so a batch never materialises inside a fight happening elsewhere.
+ *
+ * Everything produced here is `formed`, because in this mode there is no size
+ * gate to pass. Five soldiers are a squad and may move immediately.
+ */
+export function releaseBatch(state, base) {
+  const n = base.garrison;
+  if (n <= 0) return null;
+  base.garrison = 0;
+
+  const HOME_R2 = (BASE_DEFENSE_RADIUS * 2) ** 2;
+  let home = null;
+  let bestD = Infinity;
+  for (const [, g] of state.groups) {
+    if (g.ownerId !== base.ownerId || g.locked) continue;
+    if (g.memberIds.length === 0) continue;
+    if (g.memberIds.length + n > GROUP_MAX_SIZE) continue;
+    const dx = g.anchor.x - base.position.x, dy = g.anchor.y - base.position.y;
+    const d = dx * dx + dy * dy;
+    if (d > HOME_R2) continue;                 // out on the map — not ours to fill
+    if (d < bestD) { bestD = d; home = g; }
+  }
+
+  const g = home ?? new Group(state.newId(), base.ownerId, base.position.x, base.position.y);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 25;
+    const s = new Soldier(state.newId(), base.ownerId, 'grunt',
+      base.position.x + Math.cos(a) * r, base.position.y + Math.sin(a) * r);
+    state.soldiers.set(s.id, s);
+    s.groupId = g.id;
+    g.memberIds.push(s.id);
+  }
+  g.formed = true;
+  if (!home) {
+    state.groups.set(g.id, g);
+    setDefending(g, base);
+  }
+  return g;
+}
+
 /** Create a fresh group for one soldier at its position. */
 export function createGroup(state, sol) {
   const g = new Group(state.newId(), sol.ownerId, sol.position.x, sol.position.y);
@@ -404,12 +455,22 @@ export function addSoldierToNearestGroup(state, sol) {
 }
 
 /**
- * A squad is deployable once it has FORMED a full 15. After that it stays
- * deployable even if casualties drop it below 15 (a veteran formation).
+ * May this squad be ordered around?
+ *
+ * No mode check here, deliberately — `formed` already carries the answer,
+ * because it is set where squads are created:
+ *
+ *   main game      releaseBatch marks every batch formed, so a squad of five
+ *                  may march the moment it appears.
+ *   garrison mode  releaseGarrison marks it formed only at a full fifteen, so
+ *                  the old rule survives untouched.
+ *
+ * Threading `state` down here to ask the same question a second time would give
+ * two places that can disagree about one squad.
  */
 export function canDeploy(g) { return !g.locked && (g.memberIds.length >= GROUP_MAX_SIZE || g.formed); }
 
-/** Move a group to a position (only a full 15-squad; target clamped to the map). */
+/** Move a group to a position (only a deployable squad; target clamped to the map). */
 export function moveGroup(g, x, y) {
   if (!canDeploy(g)) return false;
   const M = 24;

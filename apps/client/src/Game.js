@@ -610,11 +610,23 @@ export class Game {
     if (leaveBtn) leaveBtn.style.display = online ? '' : 'none';
 
     const cam = this._camera;
-    cam.focusType = 'free';
+    // Open ON YOUR OWN BASE, not the middle of the map.
+    //
+    // 'base' is a follow mode, so it takes effect as soon as the first snapshot
+    // names your seat — which matters because at this point the world is still
+    // empty and there is no position to point at yet. Parking at WORLD_SIZE/2
+    // meant a new player's first sight of the game was blank ground with no
+    // indication which way home was.
+    cam.focusType = 'base';
     cam.focusId = null;
     cam.x = WORLD_SIZE / 2;
     cam.y = WORLD_SIZE / 2;
     this._cameraCtl.fit(FIT_PLAY);
+
+    // The Release button belongs to garrison mode only. Everywhere else
+    // soldiers come out in batches on their own, so a button offering to
+    // release a garrison would be offering something that no longer exists.
+    document.body.classList.toggle('garrison-mode', mode === 'garrison');
 
     // Reveals the HUD, which is hidden by CSS until this class is present.
     document.body.classList.add('playing');

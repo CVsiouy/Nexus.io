@@ -2,7 +2,7 @@ import { Base, Soldier, MineNode } from './entities.js';
 import { createGroup, setDefending } from './systems/GroupSystem.js';
 import {
   WORLD_SIZE, SEAT_COUNT, SEAT_COLORS, TEAM_TINTS,
-  CENTER_RADIUS, MINE_NODE_COUNT, MINE_NODE_MIN_SEP,
+  CENTER_RADIUS, MINE_NODE_COUNT, MINE_NODE_MIN_SEP, garrisonMode, SQUAD_BATCH,
 } from './constants.js';
 
 // Bases sit evenly around a ring so the 8 mother bases are spread across the
@@ -110,8 +110,22 @@ function _spawnBase(state, id, seat, color, x, y, botTier, team = null) {
     _thinkTimer: 0,
   };
   state.players.set(id, player);
+
+  // The staging buffer starts one short of a full batch, so the first soldier
+  // you build completes a squad of five immediately.
+  //
+  // STARTING_GARRISON (7) is a garrison-mode number and is larger than
+  // SQUAD_BATCH (5): carried over unchanged it left every base already past
+  // its own cap, dumping eight soldiers the instant it built anything. Bots
+  // then fielded squads far sooner and the mining economy tests caught it.
+  //
+  // Deliberately NOT a squad on the field at tick zero: seats start equal and
+  // nobody begins with soldiers outside the base, which is a rule the suite
+  // enforces on purpose.
+  if (!garrisonMode(state)) base.garrison = SQUAD_BATCH - 1;
   return base;
 }
+
 
 function _spawnStartingGrunt(state, ownerId, base) {
   const angle = Math.random() * Math.PI * 2;

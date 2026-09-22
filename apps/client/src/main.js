@@ -231,6 +231,7 @@ async function main() {
   document.getElementById('start-ffa')?.addEventListener('click',    () => practice('ffa'));
   document.getElementById('start-team')?.addEventListener('click',   () => practice('team'));
   document.getElementById('start-mining')?.addEventListener('click', () => practice('mining'));
+  document.getElementById('start-garrison')?.addEventListener('click', () => practice('garrison'));
 
   // Enter in the name box starts an online match.
   nameInput?.addEventListener('keydown', (e) => {

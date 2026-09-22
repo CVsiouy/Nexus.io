@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation, TICK_MS } from '../Simulation.js';
 import { goldRate } from '../systems/ProgressionSystem.js';
-import { CONQUEST_GOLD_LUMP, GOLD_PER_SEC, GOLD_PER_LEVEL } from '../constants.js';
+import { CONQUEST_GOLD_LUMP, GOLD_PER_SEC, GOLD_PER_LEVEL, SQUAD_BATCH, GROUP_MAX_SIZE } from '../constants.js';
+import { canDeploy, releaseGarrison } from '../systems/GroupSystem.js';
+
+/** The seat's own squads, which is the only set any of these tests may read. */
+const mine = (sim) => [...sim.state.groups.values()].filter(g => g.ownerId === 'p0');
 
 const quiet = { error: () => {}, warn: () => {}, log: () => {} };
 
@@ -193,4 +197,61 @@ test('a queued run can be cancelled in one command, without disturbing the rest'
 
   // But cancelling nothing is still refused rather than silently "succeeding".
   assert.ok(!sim.applyCommand('p0', { t: 'queue', unit: 'grunt', n: -1 }).ok);
+});
+
+/*
+ * Squads now come out in batches instead of a hand-released garrison.
+ *
+ * The garrison was the single hardest thing in this game to explain: an
+ * invisible counter that ALSO refused to let your army leave home until it
+ * reached fifteen. It is gone from the main game and kept, unchanged, behind
+ * its own match type — so both halves need pinning, or one of them will quietly
+ * stop working and nobody will notice until a player does.
+ */
+test('the main game sends soldiers out in batches, and a squad of five can move', () => {
+  const sim = new Simulation({ mode: 'ffa', logger: quiet });
+  const me = sim.state.players.get('p0');
+  me.isBot = false;
+  me.base.gold = 99_999;
+
+  assert.equal(sim.state.groups.size, 0, 'nobody starts with a squad on the map');
+
+  // One soldier completes the opening batch: the buffer starts one short.
+  sim.applyCommand('p0', { t: 'queue', unit: 'grunt', n: 1 });
+  for (let i = 0; i < 400 && mine(sim).length === 0; i++) sim.step(TICK_MS);
+
+  const squads = mine(sim);
+  assert.equal(squads.length, 1, 'the batch should have come out as exactly one squad');
+  assert.equal(squads[0].memberIds.length, SQUAD_BATCH,
+    `a batch is ${SQUAD_BATCH} soldiers`);
+  assert.ok(canDeploy(squads[0]),
+    'a squad of five must be movable — waiting for fifteen is the rule we removed');
+
+  // The next batch JOINS it rather than starting a second squad, so it grows.
+  for (let i = 0; i < SQUAD_BATCH; i++) sim.applyCommand('p0', { t: 'queue', unit: 'grunt', n: 1 });
+  for (let i = 0; i < 900 && mine(sim)[0].memberIds.length < SQUAD_BATCH * 2; i++) sim.step(TICK_MS);
+
+  assert.equal(mine(sim).length, 1, 'the second batch should have joined, not split off');
+  assert.equal(mine(sim)[0].memberIds.length, SQUAD_BATCH * 2, 'the squad should have grown to ten');
+});
+
+test('garrison mode still holds soldiers back until a full fifteen', () => {
+  const sim = new Simulation({ mode: 'garrison', logger: quiet });
+  const me = sim.state.players.get('p0');
+  me.isBot = false;
+  me.base.gold = 99_999;
+  me.base.garrison = 0;
+
+  // Build well past a batch. In the main game this would already be on the map.
+  for (let i = 0; i < SQUAD_BATCH + 2; i++) sim.applyCommand('p0', { t: 'queue', unit: 'grunt', n: 1 });
+  for (let i = 0; i < 1200 && me.base.garrison < SQUAD_BATCH + 2; i++) sim.step(TICK_MS);
+
+  assert.equal(mine(sim).length, 0, 'garrison mode must keep them inside the base');
+  assert.ok(me.base.garrison >= SQUAD_BATCH, 'they should be held in the garrison');
+
+  // Released early, the squad exists but may not be ordered anywhere.
+  const g = releaseGarrison(sim.state, me.base);
+  assert.ok(g, 'releasing a non-empty garrison should produce a squad');
+  assert.ok(g.memberIds.length < GROUP_MAX_SIZE);
+  assert.equal(canDeploy(g), false, 'an under-strength release stays home to defend');
 });

@@ -65,7 +65,7 @@ export interface WelcomeMessage {
   youAre: string;
   /** Your seat index 0..7. */
   seat: number;
-  mode: 'ffa' | 'team' | 'mining';
+  mode: 'ffa' | 'team' | 'mining' | 'garrison';
   /** Display names by owner id, so the HUD can show real players not "Bot 3". */
   names: Record<string, string>;
   /** Server time when the match began, for the match clock. */

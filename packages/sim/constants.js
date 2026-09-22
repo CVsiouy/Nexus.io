@@ -242,6 +242,24 @@ export const GARRISON_MAX   = 15;
  */
 export const STARTING_GARRISON = 7;
 
+/**
+ * How many soldiers gather before they come out as a squad.
+ *
+ * THE GARRISON IS GONE FROM THE MAIN GAME. It was an invisible counter that
+ * also blocked your army from leaving home until it reached 15, and between
+ * those two things it was the single hardest part of this game to explain —
+ * every tutorial attempt spent most of its length apologising for it.
+ *
+ * Now soldiers gather only to five, then walk out as a real squad you can move.
+ * Keep building and the next five join that squad rather than starting a new
+ * one, so it grows 5 → 10 → 15 and only then does a fresh squad begin. A squad
+ * of five is simply a squad of five: there is no bonus for a full fifteen, and
+ * nothing is ever blocked waiting for it.
+ *
+ * The old behaviour is not deleted — see garrisonMode() below.
+ */
+export const SQUAD_BATCH = 5;
+
 // ─── Groups & formation ────────────────────────────────────────────────────────
 export const FORMATION_SPACING = 22;   // px between soldiers in a wedge/triangle
 export const GROUP_MERGE_RANGE = 90;   // two groups this close can merge
@@ -569,3 +587,16 @@ export const TEAM_TINTS  = {
   blue: [0x2b7fff, 0x4f9dff, 0x1e63d6, 0x6fb0ff],
   red:  [0xff4444, 0xff6b6b, 0xd62828, 0xff8c8c],
 };
+
+/**
+ * Does this match still use the old garrison rules?
+ *
+ * The mechanic is gated rather than deleted. One predicate decides, in exactly
+ * two places — ProductionSystem (where soldiers come out) and canDeploy (what
+ * may move) — and everything else reads the result. Keeping the old path behind
+ * a real mode means its existing tests keep exercising it instead of it rotting
+ * as dead code nobody runs.
+ */
+export function garrisonMode(state) {
+  return state?.mode === 'garrison';
+}

@@ -489,7 +489,9 @@ export class GameRenderer {
         });
       }
       // Connect neighbours that are both still standing.
-      g.lineStyle(R * 0.8, 0x8a6d1f, 1);
+      // Thin link, thin outline: this is a fence AROUND the boss, and at R*0.8
+      // it was a thick gold band competing with the body it surrounds.
+      g.lineStyle(R * 0.45, 0x8a6d1f, 0.85);
       for (const [slot, cp] of bySlot) {
         const nb = bySlot.get((slot + 1) % layer.maxCells);
         if (!nb) continue;
@@ -498,7 +500,7 @@ export class GameRenderer {
       g.lineStyle(0);
       for (const [, cp] of bySlot) {
         const hpR = cp.cell.maxHp ? cp.cell.hp / cp.cell.maxHp : 1;
-        g.lineStyle(2.5, 0x6b530f, 1);
+        g.lineStyle(1.5, 0x6b530f, 0.9);
         g.beginFill(0xd4a017, 0.45 + 0.55 * hpR);
         this._poly(g, cp.x, cp.y, 6, R, cp.angle);
         g.endFill();
@@ -524,11 +526,11 @@ export class GameRenderer {
     const spin = t * 0.35;                    // slow; a fast spin reads as a pickup
     const R = sz * 2.6;
 
-    // Aura: two rings, so it reads as dangerous rather than collectable.
-    g.lineStyle(3, 0xcc8800, 0.55);
-    g.drawCircle(x, y, R * 1.28 * pulse);
-    g.lineStyle(1.5, 0xcc8800, 0.3);
-    g.drawCircle(x, y, R * 1.55 * pulse);
+    // ONE aura ring. Two plus the wall ring plus internal facet lines made a
+    // boss a knot of concentric circles you had to decode rather than a thing
+    // you recognised at a glance.
+    g.lineStyle(3, 0xcc8800, 0.5);
+    g.drawCircle(x, y, R * 1.3 * pulse);
 
     g.lineStyle(5, 0x4a3708, 1);              // dark outline, not mid-brown
     g.beginFill(0xe8b923, 1);
@@ -537,19 +539,14 @@ export class GameRenderer {
     g.endFill();
     g.lineStyle(0);
 
-    // Inner facets / core, drawn over the body to give it depth.
-    if ((b.index ?? 0) % 2 === 0) {
-      g.lineStyle(2, 0x8a6a10, 0.75);
-      g.moveTo(x, y - R); g.lineTo(x - R * 0.42, y);
-      g.moveTo(x, y - R); g.lineTo(x + R * 0.42, y);
-      g.moveTo(x - R * 0.42, y); g.lineTo(x, y + R);
-      g.moveTo(x + R * 0.42, y); g.lineTo(x, y + R);
-      g.moveTo(x - R * 0.42, y); g.lineTo(x + R * 0.42, y);
-      g.lineStyle(0);
-    } else {
-      // One solid black core. There was a second, smaller gold disc inside it,
-      // which at real zoom just made the middle look muddy — the black against
-      // the gold spikes is the whole read.
+    // Boss 1 gets a solid black core. Boss 0 gets NOTHING inside it.
+    //
+    // It used to carry five internal facet lines. Inside a diamond that already
+    // sits within a twelve-cell wall ring, they turned the boss into a tangle of
+    // strokes — the exact clutter that made it unrecognisable at play zoom. A
+    // filled diamond with a dark outline reads instantly; the lines were detail
+    // nobody could see and everybody had to look past.
+    if ((b.index ?? 0) % 2 === 1) {
       g.beginFill(0x000000, 1);
       g.drawCircle(x, y, R * 0.42);
       g.endFill();
