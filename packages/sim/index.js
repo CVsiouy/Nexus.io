@@ -17,8 +17,6 @@ export { Simulation, TICK_MS } from './Simulation.js';
 // The renderer and HUD read these directly; they are pure data.
 export * from './constants.js';
 
-// Wall geometry — the renderer needs cellPositions() to draw wall rings.
-export { cellPositions, cellPos, layerComplete, outerBlockingLayer, canAddWall } from './walls.js';
 
 // Economy helpers the HUD displays (gold per second, next upgrade cost).
 export { goldRate, mineUpgradeCost } from './systems/ProgressionSystem.js';

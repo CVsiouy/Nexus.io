@@ -1,8 +1,7 @@
 import { dist2 } from '../utils/helpers.js';
 import { Projectile } from '../entities.js';
 import {
-  ATTACK_RANGE, TURRET_DEFS, STRUCTURE_DMG_MULT, WALL_DMG_MULT, SOLDIER_RADIUS,
-  WALL_CELL_SIZE, WALL_ATTACKERS_MAX,
+  ATTACK_RANGE, TURRET_DEFS, STRUCTURE_DMG_MULT, SOLDIER_RADIUS,
   CONQUEST_GOLD_LUMP, CONQUEST_XP, KILL_XP,
   BOSS_GOLD_REWARD, BOSS_GOLD_REWARD_RICH, BOSS_REWARD_RICH_AT,
   BOSS_REWARD_SCALED, BOSS_XP_REWARD,
@@ -10,10 +9,6 @@ import {
   BOSS_DEFENDER_ATK_MULT, BOSS_DEFENDER_DMG_TAKEN,
 } from '../constants.js';
 import { isStructureTarget, targetRadius } from './GroupSystem.js';
-import {
-  outerBlockingLayer, outermostLayer, blockingLayerFor, nearestCell,
-  damageCell, repairWalls, solidAtAngle,
-} from '../walls.js';
 import { goldRate } from './ProgressionSystem.js';
 
 const STRIKE_CD = 500; // ms baseline between strikes (2/sec)
@@ -45,7 +40,6 @@ function forfeitProtection(player) {
 export class CombatSystem {
   update(state, dt, dtMs) {
     const now = state.time;
-    this._repairWalls(state, now, dt);
     this._structureAssaults(state, dtMs, now);
     this._skirmish(state, dtMs, now);
     this._turretFire(state, dtMs);
@@ -55,79 +49,19 @@ export class CombatSystem {
     this._checkElimination(state);
   }
 
-  _repairWalls(state, now, dt) {
-    for (const [, b] of state.bases) repairWalls(b, now, dt);
-  }
-
-  // ── Structure assault: punch through walls (one cell = a gap), then the base ──
+  // ── Structure assault: squads attack the structure directly ──
   _structureAssaults(state, dtMs, now) {
     for (const [, g] of state.groups) {
       if (g.status !== 'attacking') continue;
       const base = state.resolve(g.targetId);
       if (!base || base.hp <= 0 || !isStructureTarget(state, base)) continue;
 
-      // Bosses have walls too. This used to check `state.bases` only, so a
-      // boss's ring was never a valid target — attackers stood outside it
-      // unable to reach anything at all, and the boss was unkillable.
-      //
-      // outermostLayer, not outerBlockingLayer: a ring with one cell missing is
-      // still a wall standing in the way, and soldiers pressed against it must
-      // be able to keep chewing through it rather than going idle.
-      // Whichever ring is genuinely in the way — which after a breach is the
-      // NEXT one in, not the outermost. A squad standing at an open breach or
-      // already past every ring goes for the target itself.
-      const cen = this._groupCentroid(state, g);
-      const layer = base.walls ? blockingLayerFor(base, cen) : null;
-
-      if (layer) this._assaultWall(state, g, base, layer, dtMs, now);
-      else       this._assaultBase(state, g, base, dtMs, now);
+      // Walls are gone, so there is nothing to breach first: a squad that has
+      // arrived attacks the structure itself.
+      this._assaultBase(state, g, base, dtMs, now);
     }
   }
 
-  /**
-   * Wall breach: the squad focus-fires the nearest cell of the outermost COMPLETE
-   * ring. Destroying that ONE cell opens a gap (the rest of the ring stays up) and
-   * the squad advances to the next ring / the base next tick.
-   */
-  _assaultWall(state, g, base, layer, dtMs, now) {
-    // Walls are shielded too, or protection would just funnel attackers into
-    // demolishing the defences while the base itself sat untouchable.
-    if (state.players.get(base.ownerId)?.base.spawnProtected) return;
-
-    const cen = this._groupCentroid(state, g);
-    const near = nearestCell(base, layer, cen);
-    if (!near) return;
-    const eff = ATTACK_RANGE + WALL_CELL_SIZE;
-
-    // Only so many soldiers can physically reach one wall cell at a time.
-    //
-    // Without this cap every member of a 15-strong squad struck the same cell
-    // on the same tick, so a wall took fifteen times the damage its frontage
-    // could possibly deliver and evaporated. A wall is a frontage: a handful of
-    // soldiers can work on a section and the rest must wait or find another.
-    //
-    // The nearest ones get the slots, which is also the sensible reading — they
-    // are the ones actually standing at it.
-    const contenders = [];
-    for (const id of g.memberIds) {
-      const s = state.soldiers.get(id);
-      if (!s || s.hp <= 0 || s.atkCd > 0) continue;
-      const d2 = dist2(s.position, near.pos);
-      if (d2 > eff * eff) continue;                        // must be at the breach point
-      contenders.push({ s, d2 });
-    }
-    contenders.sort((a, b) => a.d2 - b.d2);
-
-    const slots = Math.min(contenders.length, WALL_ATTACKERS_MAX);
-    for (let i = 0; i < slots; i++) {
-      const s = contenders[i].s;
-      // NOTE: unlike the base, walls take damage even with enemy soldiers around.
-      forfeitProtection(state.players.get(s.ownerId));   // besieging walls is an attack too
-      const destroyed = damageCell(base, layer, near.cell, this._siegeDamage(state, s), now);
-      s.atkCd = STRIKE_CD;
-      if (destroyed) break; // gap opened — retarget next tick
-    }
-  }
 
   /** True if the base still has living defenders inside its muster ring. */
   _baseShielded(state, base) {
@@ -177,15 +111,6 @@ export class CombatSystem {
     return false;
   }
 
-  /** Siege damage a soldier deals to a WALL cell, with buffs. */
-  _siegeDamage(state, attacker) {
-    const player = state.players.get(attacker.ownerId);
-    let dmg = attacker.damage;
-    if (player?.base.specialization === 'warmonger') dmg *= 1.25;
-    dmg *= 1 + (player?.buffs?.atk ?? 0) * 0.10;
-    if (attacker.type === 'saboteur') dmg *= 2;
-    return dmg * WALL_DMG_MULT;
-  }
 
   _groupCentroid(state, g) {
     let x = 0, y = 0, n = 0;
@@ -453,7 +378,7 @@ export class CombatSystem {
   // ── Boss ─────────────────────────────────────────────────────────────────────
   _bossSwipe(state, dtMs) {
     // A boss does NO damage of its own. It is a fortified position, not a
-    // monster: its wall and its guards do the fighting, and the structure
+    // monster: its guards do the fighting, and the structure
     // itself just sits there being hard to remove.
     //
     // It used to swipe at anything nearby, which meant an attacking squad was

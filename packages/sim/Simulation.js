@@ -8,7 +8,6 @@ import { CenterSystem } from './systems/CenterSystem.js';
 import { MiningSystem } from './systems/MiningSystem.js';
 import { BossSystem } from './systems/BossSystem.js';
 import { ProgressionSystem, buyMineUpgrade } from './systems/ProgressionSystem.js';
-import { canAddWall } from './walls.js';
 import { dist2 } from './utils/helpers.js';
 import {
   SOLDIER_DEFS, TURRET_DEFS, MAX_TURRETS_PER_BASE, WORLD_SIZE,
@@ -296,9 +295,7 @@ export class Simulation {
     if (!def) return fail('unknown unit');
     if (!base.unlocked.has(cmd.unit)) return fail('not unlocked');
 
-    // The Defender ('sentinel') builds walls, which have their own queue so
-    // soldiers and walls build in parallel rather than blocking each other.
-    const q = cmd.unit === 'sentinel' ? base.wallQueue : base.soldierQueue;
+    const q = base.soldierQueue;
 
     // Negative n removes from the queue. n === -1 takes one off the end (what
     // a right-click does); a larger negative removes that many, which is how
@@ -317,9 +314,6 @@ export class Simulation {
       }
       return removed > 0 ? ok() : fail('nothing queued');
     }
-
-    if (cmd.unit === 'sentinel' && !canAddWall(base) && base.wallQueue.length === 0)
-      return fail('walls maxed');
 
     const tail = q[q.length - 1];
     if (tail && tail.type === cmd.unit) tail.count++;
@@ -486,10 +480,6 @@ export class Simulation {
         id: b.id, index: b.index,
         x: b.position.x, y: b.position.y,
         hp: b.hp, maxHp: b.maxHp, rotation: b.rotation,
-        walls: b.walls.map(l => ({
-          ring: l.ring, radius: l.radius, maxCells: l.maxCells,
-          cells: l.cells.map(c => ({ slot: c.slot, hp: c.hp, maxHp: c.maxHp })),
-        })),
       })),
     };
   }
@@ -548,12 +538,7 @@ function snapshotPlayer(p) {
       specialization: b.specialization, spawnProtected: b.spawnProtected,
       lastAttackedAt: b.lastAttackedAt,
       unlocked: [...b.unlocked],                    // Set → array (Sets don't clone cleanly)
-      walls: b.walls.map(l => ({
-        ring: l.ring, radius: l.radius, maxCells: l.maxCells,
-        cells: l.cells.map(c => ({ slot: c.slot, hp: c.hp, maxHp: c.maxHp })),
-      })),
       soldierQueue: b.soldierQueue.map(e => ({ ...e })),
-      wallQueue: b.wallQueue.map(e => ({ ...e })),
       turretQueue: b.turretQueue.map(e => ({ ...e })),
     },
   };

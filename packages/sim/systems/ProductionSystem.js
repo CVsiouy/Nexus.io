@@ -4,7 +4,6 @@ import {
   SQUAD_BATCH, garrisonMode,
 } from '../constants.js';
 import { addSoldierToNearestGroup, releaseBatch } from './GroupSystem.js';
-import { addWallCell, canAddWall } from '../walls.js';
 
 /**
  * ProductionSystem
@@ -18,8 +17,7 @@ export class ProductionSystem {
   update(state, dt, dtMs) {
     for (const [, player] of state.players) {
       if (!player.alive) continue;
-      this._buildSoldiers(state, player, dtMs); // soldier queue …
-      this._buildWalls(state, player, dtMs);    // … and wall queue run in PARALLEL
+      this._buildSoldiers(state, player, dtMs);
     }
     this._updateSpawnProtect(state, dtMs);
   }
@@ -73,28 +71,6 @@ export class ProductionSystem {
     if (head.count <= 0) q.shift();
   }
 
-  // ── Wall production (own queue + timer; runs alongside soldiers) ─────────────
-  _buildWalls(state, player, dtMs) {
-    const base = player.base;
-    const q    = base.wallQueue;
-    if (!q.length) { base.wallBuildTimer = 0; return; }
-    if (!canAddWall(base)) { base.wallQueue = []; return; } // walls maxed (3 rings)
-
-    const def = SOLDIER_DEFS.sentinel; // the Defender's cost/time
-    const speedMul = base.specialization === 'warmonger' ? 0.7 : 1;
-    base.wallBuildTimer += dtMs;
-    if (base.wallBuildTimer < def.spawnMs * speedMul) return;
-
-    if (base.gold < def.cost) return; // hold until affordable (no pop for walls)
-
-    base.wallBuildTimer = 0;
-    base.gold -= def.cost;
-    addWallCell(base);
-
-    const head = q[0];
-    head.count--;
-    if (head.count <= 0) q.shift();
-  }
 
   _emitSoldier(state, player, type) {
     const base  = player.base;

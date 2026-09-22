@@ -4,10 +4,9 @@ import { Simulation, TICK_MS } from '../Simulation.js';
 import { Soldier, Group } from '../entities.js';
 import { setDefendNode } from '../systems/GroupSystem.js';
 import { goldRate } from '../systems/ProgressionSystem.js';
-import { addWallCell } from '../walls.js';
 import {
   MINE_NODE_GOLD, MINE_CAPTURE_RANGE, BOT_MINE_TARGET, GARRISON_MAX,
-  WALL_CELLS_BASE, WALL_BODY_HP, GROUP_MAX_SIZE, BOT_ATTACK_EDGE, BOT_MINE_SOLO_RADIUS,
+  GROUP_MAX_SIZE, BOT_MINE_SOLO_RADIUS,
 } from '../constants.js';
 
 const quiet = { error: () => {}, warn: () => {}, log: () => {} };
@@ -49,7 +48,6 @@ function quiesceOthers(sim, keepId) {
     if (id === keepId) continue;
     p.isBot = false;                 // stops the AI queueing or ordering anything
     p.base.soldierQueue.length = 0;
-    p.base.wallQueue.length = 0;
   }
   // Clear anything already on the map that does not belong to the seat we are
   // measuring, so nothing is mid-march when the clock starts.
@@ -333,59 +331,23 @@ test('a bot with two squads spends the SMALLER one on a node', () => {
     'the big squad is the only thing that can crack a base — it must not babysit a node');
 });
 
-test('a bot will not throw one squad at a walled base', () => {
-  // THE BUG A PLAYER ACTUALLY HIT: required force was
-  //
-  //     max(1, defenders * DEFENDER_EDGE * walls * edge)
-  //
-  // Walls were a MULTIPLIER on the defender count, so a base with intact walls
-  // and every soldier tucked safely in its garrison scored defenders = 0 — and
-  // zero times any wall factor is zero. The whole thing collapsed to max(1, 0),
-  // meaning ONE attacker was deemed enough for a fully fortified base. Bots
-  // fed single squads into walls all match.
-  const sim = new Simulation({ mode: 'ffa', logger: quiet });
-  const st = sim.state;
-  const bot = st.players.get('p0');
-  const victim = st.players.get('p1');
-
-  // Everyone else out of the picture so p1 is the only candidate.
-  for (const [, p] of st.players) if (p.id !== 'p0' && p.id !== 'p1') p.alive = false;
-  st.bosses.clear();
-
-  // A full ring of wall, and not one defender visible outside the base.
-  for (let i = 0; i < WALL_CELLS_BASE; i++) addWallCell(victim.base, 0, i);
-  const wallHp = victim.base.walls[0].cells.reduce((t, c) => t + c.hp, 0);
-  assert.ok(wallHp > 0, 'the test needs a wall to exist');
-
-  const ai = sim._systems.ai;
-  const census = ai._census(st);
-
-  // One squad of 15 must not qualify; a committed assault must.
-  const lone = ai._pickTarget(st, bot, 'standard', GROUP_MAX_SIZE, census);
-  assert.equal(lone, null,
-    `a single ${GROUP_MAX_SIZE}-soldier squad must not be judged enough to crack ` +
-    `a ${wallHp} HP wall`);
-
-  // …but a force that genuinely covers the wall, at this tier's demanded edge,
-  // must still commit. Otherwise the fix would just be "never attack walls".
-  const enough = (wallHp / WALL_BODY_HP) * BOT_ATTACK_EDGE.standard + GROUP_MAX_SIZE;
-  const host = ai._pickTarget(st, bot, 'standard', enough, census);
-  assert.ok(host, `a committed assault of ${Math.ceil(enough)} should still be willing`);
-});
-
-test('walls raise the required force even with zero defenders on the map', () => {
-  // The same defect stated as an invariant, so a future refactor that folds the
-  // wall term back into a product fails here rather than in someone's match.
-  const sim = new Simulation({ mode: 'ffa', logger: quiet });
-  const base = sim.state.players.get('p1').base;
-  const ai = sim._systems.ai;
-
-  const bare = ai._forceNeeded(0, ai._wallBodies(base), 1);
-  for (let i = 0; i < WALL_CELLS_BASE; i++) addWallCell(base, 0, i);
-  const walled = ai._forceNeeded(0, ai._wallBodies(base), 1);
-
-  assert.ok(walled > bare * 5,
-    `walls must cost real bodies with no defenders present (${bare} -> ${walled})`);
-});
-
-void MINE_CAPTURE_RANGE;
+/*
+ * Two tests stood here and were removed with walls themselves (2026-09-22):
+ *
+ *   'a bot will not throw one squad at a walled base'
+ *   'walls raise the required force even with zero defenders on the map'
+ *
+ * They guarded a real and subtle bug: walls used to be a MULTIPLIER in the
+ * bot's force estimate,
+ *
+ *     required = max(1, defenders * DEFENDER_EDGE * walls * edge)
+ *
+ * so a base with three intact rings and every soldier tucked inside scored
+ * defenders = 0, and zero times any wall factor is still zero. The whole
+ * expression collapsed to max(1, 0) = 1 and bots fed single squads into
+ * fortified bases all match.
+ *
+ * With walls gone there is no second term to get wrong, and _forceNeeded takes
+ * defenders alone. Recorded rather than silently deleted, because if walls ever
+ * come back this is the trap they come back with.
+ */

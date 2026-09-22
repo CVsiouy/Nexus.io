@@ -1,6 +1,6 @@
 import * as PIXI from 'pixi.js';
 import {
-  WORLD_SIZE, TURRET_DEFS, WALL_CELL_SIZE, EATABLE_DEFS,
+  WORLD_SIZE, TURRET_DEFS, EATABLE_DEFS,
   MINE_NODE_RADIUS, BASE_DEFENSE_RADIUS, cellPositions,
 } from '@basewar/sim';
 
@@ -11,7 +11,7 @@ const GRID_SIZE  = 50;
 const BG_COLOR   = 0xf4f4f4;
 const GRID_COLOR = 0xd8d8d8;
 
-/** Boss guards: neutral gold, matching the boss and its wall. */
+/** Boss guards: neutral gold, matching the boss. */
 const BOSS_GUARD_COLOR = 0xd4a017;
 
 /**
@@ -30,7 +30,6 @@ export class GameRenderer {
     this._ranges = this._layer(); // defend rings
     this._center = this._layer(); // centre eatables + wildlings
     this._bases  = this._layer();
-    this._walls  = this._layer(); // defensive wall cells
     this._turr   = this._layer();
     this._boss   = this._layer();
     this._units  = this._layer();
@@ -65,7 +64,6 @@ export class GameRenderer {
     this._ranges.clear();
     this._center.clear();
     this._bases.clear();
-    this._walls.clear();
     this._turr.clear();
     this._boss.clear();
     this._units.clear();
@@ -77,7 +75,6 @@ export class GameRenderer {
     this._drawWildlings(state, t);
     this._drawMineNodes(state, t);
     this._drawBases(state, t);
-    this._drawWalls(state);
     this._drawTurrets(state);
     this._drawBoss(state, t);
     this._drawSoldiers(state);
@@ -306,61 +303,6 @@ export class GameRenderer {
     g.lineStyle(0);
   }
 
-  // ── Defensive walls ──────────────────────────────────────────────────────────
-  // Hex cells joined by thick connector bars (no gaps) + a small hex accent on
-  // each join. A destroyed cell leaves a real gap. Each cell shows its own HP arc.
-  _drawWalls(state) {
-    const g = this._walls;
-    const R = WALL_CELL_SIZE;
-    for (const [, player] of state.players) {
-      if (!player.alive) continue;
-      const base = player.base;
-      const color = player.color;
-      const border = _darken(color, 0.55);
-      for (const layer of base.walls) {
-        if (!layer.cells.length) continue;
-        const cells = cellPositions(base, layer);   // [{x,y,angle,cell}]
-        const bySlot = new Map();
-        for (const cp of cells) bySlot.set(cp.cell.slot, cp);
-
-        // 1. Connector bars between ADJACENT present slots → joined, but slimmer pipes.
-        g.lineStyle(R * 0.8, border, 1);
-        for (const cp of cells) {
-          const nb = bySlot.get((cp.cell.slot + 1) % layer.maxCells);
-          if (!nb) continue;                        // missing neighbour = a real gap
-          g.moveTo(cp.x, cp.y); g.lineTo(nb.x, nb.y);
-        }
-        g.lineStyle(0);
-
-        // 2. Hex cells + per-cell HP arc.
-        for (const cp of cells) {
-          const hpR = cp.cell.hp / cp.cell.maxHp;
-          g.lineStyle(2.5, border, 1);
-          g.beginFill(color, 0.55 + 0.45 * hpR);
-          this._poly(g, cp.x, cp.y, 6, R, cp.angle);
-          g.endFill();
-          g.lineStyle(0);
-          if (hpR < 0.99) {
-            g.lineStyle(2.5, hpR > 0.5 ? 0x3bce6e : 0xf03030, 0.95);
-            g.arc(cp.x, cp.y, R + 3, -Math.PI / 2, -Math.PI / 2 + hpR * Math.PI * 2);
-            g.lineStyle(0);
-          }
-        }
-
-        // 3. Small hex accent centred on each connector.
-        for (const cp of cells) {
-          const nb = bySlot.get((cp.cell.slot + 1) % layer.maxCells);
-          if (!nb) continue;
-          const mx = (cp.x + nb.x) / 2, my = (cp.y + nb.y) / 2;
-          g.lineStyle(2, border, 1);
-          g.beginFill(_lighten(color, 0.15), 1);
-          this._poly(g, mx, my, 6, R * 0.55, cp.angle);
-          g.endFill();
-          g.lineStyle(0);
-        }
-      }
-    }
-  }
 
   // ── Centre eatables (destructible XP shapes) ─────────────────────────────────
   _drawEatables(state, t) {
@@ -435,7 +377,7 @@ export class GameRenderer {
     }
   }
 
-  /** Draw a regular n-gon (flat helper used by walls + eatables). */
+  /** Draw a regular n-gon (flat helper used by eatables and boss guards). */
   _poly(g, cx, cy, n, r, rot = 0) {
     const pts = [];
     for (let i = 0; i < n; i++) {
@@ -474,39 +416,6 @@ export class GameRenderer {
     const g = this._boss;
     const { x, y } = b.position;
 
-    // Its wall ring. Drawn in a neutral gold so it reads as "not anyone's",
-    // and cells that have been destroyed simply are not drawn — that gap is a
-    // real doorway, and it needs to be obvious where it is.
-    for (const layer of b.walls ?? []) {
-      const R = 11;
-      const bySlot = new Map();
-      for (const c of layer.cells) {
-        const a = (c.slot / layer.maxCells) * Math.PI * 2 - Math.PI / 2;
-        bySlot.set(c.slot, {
-          x: x + Math.cos(a) * layer.radius,
-          y: y + Math.sin(a) * layer.radius,
-          angle: a, cell: c,
-        });
-      }
-      // Connect neighbours that are both still standing.
-      // Thin link, thin outline: this is a fence AROUND the boss, and at R*0.8
-      // it was a thick gold band competing with the body it surrounds.
-      g.lineStyle(R * 0.45, 0x8a6d1f, 0.85);
-      for (const [slot, cp] of bySlot) {
-        const nb = bySlot.get((slot + 1) % layer.maxCells);
-        if (!nb) continue;
-        g.moveTo(cp.x, cp.y); g.lineTo(nb.x, nb.y);
-      }
-      g.lineStyle(0);
-      for (const [, cp] of bySlot) {
-        const hpR = cp.cell.maxHp ? cp.cell.hp / cp.cell.maxHp : 1;
-        g.lineStyle(1.5, 0x6b530f, 0.9);
-        g.beginFill(0xd4a017, 0.45 + 0.55 * hpR);
-        this._poly(g, cp.x, cp.y, 6, R, cp.angle);
-        g.endFill();
-        g.lineStyle(0);
-      }
-    }
     /*
      * BIGGER, and one shape per boss.
      *
@@ -526,9 +435,9 @@ export class GameRenderer {
     const spin = t * 0.35;                    // slow; a fast spin reads as a pickup
     const R = sz * 2.6;
 
-    // ONE aura ring. Two plus the wall ring plus internal facet lines made a
-    // boss a knot of concentric circles you had to decode rather than a thing
-    // you recognised at a glance.
+    // ONE aura ring. Two of them, plus the old wall ring, plus internal facet
+    // lines made a boss a knot of concentric circles you had to decode rather
+    // than a thing you recognised at a glance.
     g.lineStyle(3, 0xcc8800, 0.5);
     g.drawCircle(x, y, R * 1.3 * pulse);
 
@@ -541,11 +450,10 @@ export class GameRenderer {
 
     // Boss 1 gets a solid black core. Boss 0 gets NOTHING inside it.
     //
-    // It used to carry five internal facet lines. Inside a diamond that already
-    // sits within a twelve-cell wall ring, they turned the boss into a tangle of
-    // strokes — the exact clutter that made it unrecognisable at play zoom. A
-    // filled diamond with a dark outline reads instantly; the lines were detail
-    // nobody could see and everybody had to look past.
+    // It used to carry five internal facet lines. Together with the wall ring
+    // that once surrounded it, they turned the boss into a tangle of strokes —
+    // the exact clutter that made it unrecognisable at play zoom. A filled
+    // diamond with a dark outline reads instantly.
     if ((b.index ?? 0) % 2 === 1) {
       g.beginFill(0x000000, 1);
       g.drawCircle(x, y, R * 0.42);
@@ -562,19 +470,21 @@ export class GameRenderer {
   }
 
   /**
-   * Boss 0: a diamond.
+   * Boss 0: a SLIM diamond.
    *
-   * Was a six-sided crystal. Four points read better at the size this is
-   * actually seen: fewer edges means the silhouette survives being small, and a
-   * hexagon at a glance is just a blob. Slightly wider than tall so it does not
-   * read as a mining node, which is the round thing it sits near.
+   * Taller than it is wide — a cut gem standing on its point, not the squat
+   * near-square it was. At r*1.12 wide it read as a lozenge; narrowing the
+   * waist to 0.58 gives it a vertical axis, which is what makes it a landmark
+   * rather than a big coin. The wall ring that used to surround it is gone, so
+   * the silhouette now has to carry the whole read on its own.
    */
   _drawBossCrystal(g, cx, cy, r) {
+    const w = r * 0.58;          // half-width: well under the height
     g.drawPolygon([
-      cx,            cy - r,       // top
-      cx + r * 1.12, cy,           // right
-      cx,            cy + r,       // bottom
-      cx - r * 1.12, cy,           // left
+      cx,     cy - r,            // top point
+      cx + w, cy,                // right
+      cx,     cy + r,            // bottom point
+      cx - w, cy,                // left
     ]);
   }
 

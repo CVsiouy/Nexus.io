@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation, TICK_MS } from '../Simulation.js';
-import { LATE_JOIN_PROTECT_MAX_MS, SPAWN_PROTECT } from '../constants.js';
+import { LATE_JOIN_PROTECT_MAX_MS, SPAWN_PROTECT, STARTING_GOLD } from '../constants.js';
 
 const quiet = { error: () => {}, warn: () => {}, log: () => {} };
 const run = (sim, seconds) => {
@@ -114,13 +114,19 @@ test('joining late grants more protection and some catch-up gold', () => {
   const sim = new Simulation({ logger: quiet });
   run(sim, 600);   // ten minutes in
 
-  const baseline = sim.state.players.get('p0').base.gold;
+  // Compared against what an ON-TIME seat starts with, not against a live bot's
+  // balance. The original baseline was p0's gold after ten minutes, which rises
+  // and falls as that bot spends — so the test passed or failed on whether p0
+  // happened to be saving at that instant. Slowing production by 25% made bots
+  // hold larger piles and the flakiness surfaced; the comparison was always the
+  // wrong one.
   const me = sim.claimSeat('late', 'Latecomer');
 
   assert.equal(me.base.spawnProtected, true, 'a late joiner must be protected');
   assert.ok(me.base.protectTimer > SPAWN_PROTECT,
     `expected more than the flat ${SPAWN_PROTECT}ms, got ${me.base.protectTimer}`);
-  assert.ok(me.base.gold > baseline, 'a late joiner should get catch-up gold');
+  assert.ok(me.base.gold > STARTING_GOLD,
+    `a late joiner should get catch-up gold on top of the  a fresh seat gets, got `);
 });
 
 test('late-join compensation is capped', () => {

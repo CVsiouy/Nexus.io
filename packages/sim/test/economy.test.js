@@ -167,13 +167,11 @@ test('a queued run can be cancelled in one command, without disturbing the rest'
   const sim = new Simulation({ logger: quiet });
   const base = sim.state.players.get('p0').base;
   base.gold = 99_999;
-  base.unlocked.add('sentinel');
-
+  // The wall queue this test also covered is gone: walls were removed from the
+  // game, so there is only one queue left to disturb.
   const grunts = () => base.soldierQueue.reduce((t, e) => t + (e.type === 'grunt' ? e.count : 0), 0);
-  const walls  = () => base.wallQueue.reduce((t, e) => t + e.count, 0);
 
   for (let i = 0; i < 18; i++) sim.applyCommand('p0', { t: 'queue', unit: 'grunt', n: 1 });
-  for (let i = 0; i < 3;  i++) sim.applyCommand('p0', { t: 'queue', unit: 'sentinel', n: 1 });
   assert.equal(grunts(), 18);
 
   // Right-click behaviour must be untouched: exactly one.
@@ -184,10 +182,6 @@ test('a queued run can be cancelled in one command, without disturbing the rest'
   const res = sim.applyCommand('p0', { t: 'queue', unit: 'grunt', n: -17 });
   assert.ok(res.ok, `bulk cancel was refused: ${res.reason}`);
   assert.equal(grunts(), 0);
-
-  // Soldiers and walls are separate queues; cancelling one must not touch the
-  // other, or a player clearing a mis-queued army would lose their walls too.
-  assert.equal(walls(), 3, 'cancelling soldiers disturbed the wall queue');
 
   // Over-removing is a clamp, not an error — the client sends the count it
   // last saw, which may be stale by a tick.

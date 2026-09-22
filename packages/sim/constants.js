@@ -43,11 +43,6 @@ export const BOSS_FIRST_MS     = 3.5 * 60 * 1000;   // first appears at 3m30
 export const BOSS_STAGGER_MS   = 4 * 60 * 1000;     // the second, this much later
 export const BOSS_SPREAD       = 260;               // how far each sits from map centre
 
-/** Its wall: one ring, deliberately softer than a player's, never repaired. */
-export const BOSS_WALL_CELLS    = 12;
-export const BOSS_WALL_RADIUS   = 96;
-export const BOSS_WALL_CELL_HP  = 5200;
-
 /**
  * Its garrison: purely defensive, but individually tougher than anything a
  * player fields. Two squads of ordinary grunts made a boss a formality — one
@@ -96,12 +91,17 @@ export const ATTACK_RANGE     = 32;
 // unlockLv= base level at which the unit becomes buyable
 // color = the unit's own tint (used for the saboteur's black body); most units
 // render in their owner's colour — see GameRenderer._drawSoldiers.
+// spawnMs values carry a x1.25 slowdown applied on 2026-09-22: soldiers take a
+// quarter longer to build than they did. With squads deploying at five instead
+// of fifteen the opening had become very fast, and armies arrived before anyone
+// had made a decision about them. Raw figures before the change: grunt 2500,
+// sentinel 3000, saboteur 4500, vanguard 8000.
 export const SOLDIER_DEFS = {
-  grunt:    { hp: 20, damage: 4,  speed: 80,  autoR: 130, color: 0xffffff, xpGain: 2, unlockLv: 1,  pop: 1, cost: 25,  spawnMs: 2500 },
+  grunt:    { hp: 20, damage: 4,  speed: 80,  autoR: 130, color: 0xffffff, xpGain: 2, unlockLv: 1,  pop: 1, cost: 25,  spawnMs: 3125 },
   // 'sentinel' is the DEFENDER (a static wall cell — see walls.js). Available from the start.
-  sentinel: { hp: 45, damage: 6,  speed: 96,  autoR: 210, color: 0x3b82f6, xpGain: 3, unlockLv: 1,  pop: 2, cost: 40,  spawnMs: 3000, defBonus: 1.5 },
-  saboteur: { hp: 15, damage: 3,  speed: 108, autoR: 90,  color: 0x1a1a1a, xpGain: 3, unlockLv: 8,  pop: 2, cost: 60,  spawnMs: 4500, structMult: 2 },
-  vanguard: { hp: 50, damage: 9,  speed: 80,  autoR: 160, color: 0xfbbf24, xpGain: 6, unlockLv: 20, pop: 4, cost: 180, spawnMs: 8000 },
+  sentinel: { hp: 45, damage: 6,  speed: 96,  autoR: 210, color: 0x3b82f6, xpGain: 3, unlockLv: 1,  pop: 2, cost: 40,  spawnMs: 3750, defBonus: 1.5 },
+  saboteur: { hp: 15, damage: 3,  speed: 108, autoR: 90,  color: 0x1a1a1a, xpGain: 3, unlockLv: 8,  pop: 2, cost: 60,  spawnMs: 5625, structMult: 2 },
+  vanguard: { hp: 50, damage: 9,  speed: 80,  autoR: 160, color: 0xfbbf24, xpGain: 6, unlockLv: 20, pop: 4, cost: 180, spawnMs: 10000 },
 };
 
 // ─── Combat tuning ─────────────────────────────────────────────────────────────
@@ -138,34 +138,6 @@ export const SURROUND_GAP   = 18;  // squad forms a ring this far outside the ta
 // Soldiers hit far harder against a mother base (siege), so a slow one-at-a-time
 // assault still brings a base down in a reasonable time.
 export const STRUCTURE_DMG_MULT = 4;
-
-// ─── Defensive walls (the "Defender" build — static cells ringing the base) ─────
-// Defenders are stationary cells arranged in concentric ring LAYERS around the
-// mother base. Cells in a layer share one pooled HP: to breach a layer, attackers
-// focus its nearest cell and must drain the whole layer's HP there. Layers stack.
-export const DEFENDER_HP        = 8000; // HP each defender cell contributes to its layer's pool (very tanky)
-export const WALL_DMG_MULT      = 16;   // siege multiplier vs WALLS (so a committed army can still breach)
-export const WALL_GAP           = 34;   // distance from base edge to the innermost wall layer
-export const WALL_LAYER_GAP     = 30;   // distance between successive wall layers
-export const WALL_CELLS_BASE    = 10;   // cell capacity of the innermost ring
-export const WALL_CELLS_PER_LAYER = 3;  // extra capacity per outer ring
-export const WALL_CELL_SIZE     = 12;   // radius of a rendered hexagonal wall cell
-
-/**
- * How many soldiers can work on one wall cell at the same time.
- *
- * A wall is a frontage, not a damage sponge. Without this cap every member of a
- * 15-strong squad struck the same cell every tick, so walls took fifteen times
- * the damage their frontage could deliver and broke almost instantly. Four is
- * roughly how many bodies fit around one cell.
- */
-export const WALL_ATTACKERS_MAX = 4;
-export const MAX_WALL_LAYERS    = 3;    // at most this many wall rings around a base
-// Walls auto-repair a fixed rate once they've gone this long without being hit.
-// Wall repair is deliberately slow: it waits TWICE as long as the mother base
-// before it begins, so a wall you've battered stays broken far longer.
-export const WALL_REPAIR_DELAY  = BASE_HP_REGEN_DELAY * 2; // ms of calm before repair begins
-export const WALL_REPAIR_RATE   = 260;   // HP/sec repaired per cell (up to its max)
 
 // ─── Turret definitions (auto-firing base defenses) ────────────────────────────
 // cost    = GOLD to build one (shared pool)
@@ -545,23 +517,6 @@ export const BOT_BAIT_MIN_HP = 0.55;
 
 /** How far to pull back — beyond weapon range, close enough to return quickly. */
 export const BOT_BAIT_DISTANCE = 430;
-
-/**
- * How much wall HP one attacker is reckoned to be worth when a bot decides
- * whether an assault can succeed. Only used for that judgement — it changes no
- * combat maths.
- *
- * Calibrated against the boss, whose difficulty was already tuned by
- * simulation: its ring is BOSS_WALL_CELLS × BOSS_WALL_CELL_HP = 62,400 HP, and
- * the force that actually cracked it in testing was three to four squads
- * (45–60 soldiers). 62,400 / 52 ≈ 1200.
- *
- * A player's ring of ten DEFENDER_HP cells is 80,000 HP, so ~67 bodies — four
- * or five squads. That is the point: a walled base should demand a committed
- * assault, and a bot that cannot raise one should go and do something else
- * rather than feed single squads into it.
- */
-export const WALL_BODY_HP = 1200;
 
 // ─── Seats ────────────────────────────────────────────────────────────────────
 // A match has exactly SEAT_COUNT mother bases. Every seat is identical: it

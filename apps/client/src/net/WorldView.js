@@ -196,9 +196,7 @@ export class WorldView {
       vb.specialization = nb.specialization;
       vb.spawnProtected = nb.spawnProtected;
       vb.lastAttackedAt = nb.lastAttackedAt;
-      vb.walls = nb.walls;
       vb.soldierQueue = nb.soldierQueue;
-      vb.wallQueue = nb.wallQueue;
       vb.turretQueue = nb.turretQueue;
 
       // The snapshot carries an array (Sets don't survive being sent between
@@ -289,7 +287,7 @@ export class WorldView {
     });
   }
 
-  /** Bosses never move, so only their health and walls actually change. */
+  /** Bosses never move, so only their health actually changes. */
   _syncBoss(a, b, k) {
     const prev = byId(a.snap.bosses ?? []);
     const seen = new Set();
@@ -302,7 +300,6 @@ export class WorldView {
       v.index = n.index;
       v.maxHp = n.maxHp;
       v.hp = p ? lerp(p.hp, n.hp, k) : n.hp;
-      v.walls = n.walls;
       v.position.x = n.x;
       v.position.y = n.y;
       seen.add(n.id);

@@ -18,7 +18,7 @@
   -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>BaseWar.io — Mother Base War</title>
-  <meta name="description" content="Command squads, wall your base, and destroy every rival mother base. A fast .io strategy game." />
+  <meta name="description" content="Command squads, seize the map, and destroy every rival mother base. A fast .io strategy game." />
   <!-- There was no favicon, manifest or social-card markup at all before the
        rename. An inline SVG data URI avoids adding a binary asset and a second
        network request: a dark tile with the blue base ring the game is about. -->
@@ -26,7 +26,7 @@
   <meta name="theme-color" content="#f4f4f4">
   <meta property="og:type" content="website">
   <meta property="og:title" content="BaseWar.io — Mother Base War">
-  <meta property="og:description" content="Command squads, wall your base, and destroy every rival mother base. A fast .io strategy game.">
+  <meta property="og:description" content="Command squads, seize the map, and destroy every rival mother base. A fast .io strategy game.">
   <!--
     CANONICAL. basewar.io and www.basewar.io both resolve and both serve this
     page, so without this they compete as duplicates of each other and split
@@ -38,7 +38,7 @@
        between a shared link showing a postage stamp and showing the game. -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="BaseWar.io — Mother Base War">
-  <meta name="twitter:description" content="Command squads, wall your base, and destroy every rival mother base. A fast .io strategy game.">
+  <meta name="twitter:description" content="Command squads, seize the map, and destroy every rival mother base. A fast .io strategy game.">
   <meta name="twitter:image" content="https://basewar.io/og-card.png">
 
   <meta property="og:site_name" content="BaseWar.io">
@@ -70,7 +70,7 @@
     "name": "BaseWar.io",
     "url": "https://basewar.io/",
     "image": "https://basewar.io/og-card.png",
-    "description": "A fast multiplayer .io strategy game. Train squads of fifteen, ring your mother base with walls, hunt the boss for permanent income, and destroy every rival base.",
+    "description": "A fast multiplayer .io strategy game. Train squads, hunt the boss for permanent income, and destroy every rival mother base.",
     "genre": ["Strategy", "Multiplayer", "IO game"],
     "playMode": ["MultiPlayer", "SinglePlayer"],
     "applicationCategory": "Game",
@@ -2268,7 +2268,7 @@
     <div id="firstrun" aria-live="polite">
       <div class="fr-head">
         <span class="fr-title">Tutorial</span>
-        <span id="fr-step">1/7</span>
+        <span id="fr-step">1/6</span>
         <button id="fr-skip" type="button">SKIP</button>
       </div>
       <div id="fr-text"></div>
@@ -2351,13 +2351,6 @@
         <span class="u-icon">🔺</span>
         <span class="u-name">Soldier</span>
         <span class="u-cost">25g · 1p</span>
-      </div>
-      <div class="unit-btn" data-unit="sentinel" data-lv="8" title="Defender — a static wall cell. Stacks into layers around your base. Unlocks at Level 8.">
-        <button class="u-cancel" type="button" aria-label="Cancel queued defenders" title="Cancel everything queued here">×</button>
-        <span class="u-badge"></span>
-        <span class="u-icon">🧱</span>
-        <span class="u-name">Defender</span>
-        <span class="u-cost">40g · max 3 rings</span>
       </div>
 
       <!-- ── Extra soldier types kept for later re-enable. ──
@@ -2540,26 +2533,24 @@
       <div class="pillar">
         <h3>Your base mines gold</h3>
         <p>It earns on its own, forever. Spend it on <strong>soldiers</strong>,
-           on <strong>walls</strong> to ring your base, or on
-           <strong>mining upgrades</strong> to earn faster.</p>
+           or on <strong>mining upgrades</strong> to earn faster.</p>
       </div>
       <div class="pillar">
-        <h3>Fight in squads of 15</h3>
-        <p>New soldiers wait safely inside your base. A squad must reach a
-           <strong>full 15</strong> before it can move out — the left panel
-           shows <strong>READY</strong> when it can.</p>
+        <h3>Soldiers come out in fives</h3>
+        <p>Every five soldiers walk out together as a <strong>squad you can
+           move straight away</strong>. Keep building and it grows to ten, then
+           fifteen.</p>
       </div>
       <div class="pillar">
         <h3>Attacking is a commitment</h3>
         <p>A squad sent to attack <strong>cannot be recalled</strong> until its
-           target falls. Walls block attackers except where they are broken, so
-           defenders behind a wall have a real edge.</p>
+           target falls, so pick the moment rather than the target.</p>
       </div>
       <div class="pillar">
         <h3>Two bosses hold the centre</h3>
-        <p>Walled, guarded, and worth <strong>+2 gold/sec forever</strong> to
-           whoever lands the kill. They never heal or rebuild, so damage sticks
-           — and in <strong>team mode</strong> you can click an ally's base to
+        <p>Guarded, and worth <strong>+2 gold/sec forever</strong> to whoever
+           lands the kill. They never heal, so damage sticks — and in
+           <strong>team mode</strong> you can click an ally's base to
            <strong>donate a soldier</strong>.</p>
       </div>
     </div>

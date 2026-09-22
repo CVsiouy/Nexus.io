@@ -82,10 +82,6 @@ const STEPS = [
     done: (w) => w.attacking,
   },
   {
-    text: 'Tap <b>🧱 DEFENDER</b> to ring your base with walls. Walls build alongside soldiers rather than blocking them.',
-    target: '#build-panel [data-unit="sentinel"]',
-  },
-  {
     text: 'Last thing — a <b>boss</b> appears in the centre mid-match. Killing it grants permanent gold per second, but it takes several squads. Good luck.',
   },
 ];
@@ -167,6 +163,19 @@ export class FirstRun {
     this._position();
 
     if (this._holdAuto) return;   // the player pressed Back; leave them there
+
+    // Re-baseline whenever the current step changes.
+    //
+    // "Has the view moved?" has to be measured from where the view was when the
+    // step was ASKED, not from where it was at match start. The camera eases
+    // from the middle of the map onto your base over the first second, which is
+    // hundreds of units — so a baseline taken once at spawn made the look-around
+    // step true before it was ever shown, and it vanished the instant it
+    // appeared. That is the step-4-skips-to-5 report.
+    if (this._armedFor !== this.i) {
+      this._armedFor = this.i;
+      this._stepBase = { camX: cam?.x ?? 0, camY: cam?.y ?? 0 };
+    }
 
     const w = this._sample(world, cam);
     if (!w) return;               // dead, or not ready — hold this step
@@ -260,13 +269,7 @@ export class FirstRun {
     if (!me?.alive || !me.base) return null;
     const base = me.base;
 
-    if (!this._base) {
-      this._base = {
-        mineLevel: base.mineLevel ?? 0,
-        camX: cam?.x ?? 0,
-        camY: cam?.y ?? 0,
-      };
-    }
+    if (!this._base) this._base = { mineLevel: base.mineLevel ?? 0 };
 
     let squads = 0;
     let attacking = false;
@@ -276,10 +279,9 @@ export class FirstRun {
       if (g.status === 'attacking') attacking = true;
     }
 
-    // "Looked around" means the view actually moved a meaningful distance —
-    // not a stray pixel from the camera easing toward the base on spawn.
-    const dx = (cam?.x ?? 0) - this._base.camX;
-    const dy = (cam?.y ?? 0) - this._base.camY;
+    // Measured from the per-STEP baseline (see update), not the match baseline.
+    const dx = (cam?.x ?? 0) - (this._stepBase?.camX ?? 0);
+    const dy = (cam?.y ?? 0) - (this._stepBase?.camY ?? 0);
 
     return {
       mineLevel:  base.mineLevel ?? 0,

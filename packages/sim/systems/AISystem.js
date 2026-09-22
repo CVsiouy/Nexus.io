@@ -5,13 +5,12 @@ import {
   BOT_DEFENCE_SAFETY, BOT_CAUTION,
   BOT_MIN_HOME, BOT_ATTACK_EDGE, BOT_PATIENCE,
   BOT_RESTLESS_AFTER, BOT_RESTLESS_DECAY, BOT_RESTLESS_FLOOR, BOT_BOSS_APPEAL,
-  BOT_MINE_TARGET, BOT_MINE_SOLO_RADIUS, BOT_MINE_MAX_SHARE, WALL_BODY_HP, BOSS_DEFENDER_EDGE,
-  BASE_DEFENSE_RADIUS, MAX_WALL_LAYERS, WORLD_SIZE,
+  BOT_MINE_TARGET, BOT_MINE_SOLO_RADIUS, BOT_MINE_MAX_SHARE, BOSS_DEFENDER_EDGE,
+  BASE_DEFENSE_RADIUS, WORLD_SIZE,
   BOT_BAIT_RADIUS, BOT_BAIT_REACH, BOT_BAIT_PARITY, BOT_BAIT_SAFETY, BOT_BAIT_ATTRITION, BOT_BAIT_MIN_HP, BOT_BAIT_DISTANCE,
 } from '../constants.js';
 import { attackWithGroup, setDefending, setDefendNode, moveGroup, releaseGarrison } from './GroupSystem.js';
 import { buyMineUpgrade, mineUpgradeCost } from './ProgressionSystem.js';
-import { outerBlockingLayer } from '../walls.js';
 
 /**
  * AISystem — the bot brains.
@@ -181,7 +180,7 @@ export class AISystem {
     // ── Are the attackers ENEMIES OF EACH OTHER? ───────────────────────────
     //
     // If two rivals converge on the same base at the same time, they will
-    // fight each other on arrival — and whoever wins arrives at your wall
+    // fight each other on arrival — and whoever wins arrives at your base
     // already mauled. Standing between them means you absorb both armies at
     // full strength; stepping aside means you fight one weakened survivor.
     //
@@ -199,7 +198,7 @@ export class AISystem {
      *
      * The previous version did neither. It added 1 for every enemy soldier
      * inside BOT_BAIT_RADIUS and THEN added memberIds.length for every group
-     * attacking this base — so a fifteen-strong squad standing at the wall
+     * attacking this base — so a fifteen-strong squad standing at the gate
      * counted as thirty. That inflated totalIncoming and biggestFaction, which
      * made `canHold` fail when the bot could comfortably hold, and skewed the
      * survivor estimate in both directions at once.
@@ -600,8 +599,7 @@ export class AISystem {
     for (const [, boss] of state.bosses) {
       const defenders = this._visibleDefendersAt(state, boss.position, 'boss');
       // Boss guards keep their defender's edge, so they cost more per body.
-      const required = this._forceNeeded(
-        defenders * BOSS_DEFENDER_EDGE, this._wallBodies(boss), edge);
+      const required = this._forceNeeded(defenders * BOSS_DEFENDER_EDGE, edge);
       if (force < required) continue;
 
       const d = Math.sqrt(dist2(base.position, boss.position)) || 1;
@@ -619,7 +617,7 @@ export class AISystem {
       // What is visibly defending them. Garrisons are NOT counted — they are
       // invisible to human players, and reading them would be cheating.
       const defenders = this._visibleDefenders(state, other);
-      const required = this._forceNeeded(defenders, this._wallBodies(other.base), edge);
+      const required = this._forceNeeded(defenders, edge);
       if (force < required) continue;   // cannot take it — do not commit
 
       // Prefer the weakest and the nearest. Distance matters because the
@@ -673,51 +671,24 @@ export class AISystem {
   }
 
   /**
-   * How many attackers a target is worth, in bodies.
+  /**
+   * How much force it takes to crack a defended structure.
    *
-   * THE BUG THIS REPLACES: walls used to be a MULTIPLIER on the defender count
+   * It used to take a second term for the target's walls, expressed as "how
+   * many attacker-bodies of HP is that ring worth". Walls are gone from the
+   * game, so the whole term went with them — and with it the bug that made it
+   * necessary: walls were once a MULTIPLIER on the defender count,
    *
    *     required = max(1, defenders * DEFENDER_EDGE * walls * edge)
    *
-   * so a base with three intact wall rings and every soldier tucked in its
-   * garrison scored `defenders = 0` — and zero times any wall factor is still
-   * zero. The whole expression collapsed to `max(1, 0)` = ONE. Bots therefore
-   * threw a single squad at fully fortified bases over and over, which is
-   * exactly the "he sends one squad that can't possibly win" complaint.
-   *
-   * Walls are now additive: they are HP that must be chewed through before the
-   * base can be touched at all, and that costs bodies whether or not anyone is
-   * standing behind them.
+   * so a base with three intact rings and every soldier tucked inside scored
+   * `defenders = 0`, and zero times any wall factor is still zero. Bots threw
+   * single squads at fortified bases forever.
    */
-  _forceNeeded(defenderBodies, wallBodies, edge) {
-    return Math.max(1, (defenderBodies + wallBodies) * edge);
+  _forceNeeded(defenderBodies, edge) {
+    return Math.max(1, defenderBodies * edge);
   }
 
-  /**
-   * A structure's walls expressed as "how many attackers to get through".
-   *
-   * Only the outermost intact ring matters — that is the one that has to fall
-   * before anything behind it can be reached. WALL_ATTACKERS_MAX caps how many
-   * soldiers can hit a ring at once, so a thicker ring costs time rather than
-   * more bodies; the body cost is what it takes to break through and still have
-   * a fighting force left on the other side.
-   */
-  _wallBodies(structure) {
-    const layers = structure?.walls;
-    if (!Array.isArray(layers) || !layers.length) return 0;
-
-    // Only the outermost ring that still has cells counts. That is the one
-    // standing between the attackers and everything else; the rings behind it
-    // are a problem for after it falls, and pricing all of them at once makes
-    // a three-ring base look unassailable and stops the match resolving.
-    let hp = 0;
-    for (let i = layers.length - 1; i >= 0; i--) {
-      const cells = layers[i]?.cells ?? [];
-      const layerHp = cells.reduce((t, c) => t + Math.max(0, c.hp ?? 0), 0);
-      if (layerHp > 0) { hp = layerHp; break; }
-    }
-    return hp / WALL_BODY_HP;
-  }
 
   /**
    * Is there room in the army for one more node errand?
@@ -791,16 +762,12 @@ export class AISystem {
     const mc = mineUpgradeCost(base);
     if (mc != null && base.gold >= mc * 2 && Math.random() < mineChance) buyMineUpgrade(state, base);
 
-    // Walls, on their own queue so they build in parallel with soldiers.
-    // Under real pressure a wall is worth more than another grunt: it buys the
-    // time for the garrison to become a formation.
-    const threatened = (state.time - (base.lastAttackedAt ?? -Infinity)) < 8000;
-    const wallChance = threatened
-      ? 0.5
-      : tier === 'passive' ? 0.4 : tier === 'standard' ? 0.25 : 0.12;
-    if (base.wallQueue.length === 0 && Math.random() < wallChance && base.gold >= SOLDIER_DEFS.sentinel.cost) {
-      base.wallQueue.push({ type: 'sentinel', count: 1 });
-    }
+    // Walls were removed from every mode, so the AI no longer queues them.
+    //
+    // It used to weigh a wall against another grunt under pressure. With the
+    // build gone from the player's side too, a bot that still walled itself in
+    // would be playing a different game from the one in front of you — and
+    // winning with a tool you were never given.
 
     // Always keep a soldier queued if there is population room.
     if (base.soldierQueue.length === 0) {

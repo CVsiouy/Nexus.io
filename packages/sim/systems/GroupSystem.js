@@ -3,12 +3,8 @@ import { Group, Soldier } from '../entities.js';
 import {
   FORMATION_SPACING, GROUP_MERGE_RANGE, GROUP_ARRIVE, GROUP_MAX_SIZE,
   BASE_RADIUS, BOSS_RADIUS, SOLDIER_RADIUS, WORLD_SIZE,
-  ATTACK_RANGE, WALL_CELL_SIZE, BASE_DEFENSE_RADIUS,
+  ATTACK_RANGE, BASE_DEFENSE_RADIUS,
 } from '../constants.js';
-import {
-  outerBlockingLayer, outermostLayer, blockingLayerFor, nearestCell, nearestGap,
-  crossesWall, pushOutside, solidAtAngle,
-} from '../walls.js';
 
 /** True if the target is a "structure" (a base or the boss) that gets surrounded. */
 export function isStructureTarget(state, target) {
@@ -41,8 +37,8 @@ function spdMult(player) { return 1 + (player?.buffs?.spd ?? 0) * 0.10; }
  */
 export class GroupSystem {
   update(state, dt, dtMs) {
-    // Remember where everyone started this tick. Wall collision needs the
-    // before-and-after pair to tell "walked through a standing wall" apart from
+    // Remember where everyone started this tick. Kept for movement bookkeeping;
+    // it previously let wall collision tell "walked through a wall" apart from
     // "already inside, having come in through a breach".
     for (const [, s] of state.soldiers) {
       s.prevX = s.position.x;
@@ -51,7 +47,6 @@ export class GroupSystem {
 
     this._updateGroups(state, dt);
     this._updateDonations(state, dt);
-    this._enforceWalls(state);
     this._cull(state);
   }
 
@@ -102,39 +97,15 @@ export class GroupSystem {
         if (!target || target.hp <= 0) {
           this._release(state, g, members);                                 // objective gone
         } else {
-          // Press the base — or, if it's still walled, the nearest outer wall cell
-          // to breach. We do NOT converge on individual defenders (that let the
-          // whole wedge focus-fire one defender and made attackers unbeatable);
-          // the defending formation comes out to meet us and both fight fair.
-          let ax = target.position.x, ay = target.position.y;
-
-          // Walls, on a base OR a boss. Two behaviours, and which one applies
-          // depends on whether there is already a way in:
+          // Press the structure itself. We do NOT converge on individual
+          // defenders — that let the whole wedge focus-fire one defender and
+          // made attackers unbeatable; the defending formation comes out to
+          // meet us and both fight fair.
           //
-          //   • ring intact  → head for the nearest cell and break it
-          //   • ring breached → head for the BREACH and pour through it
-          //
-          // Without the second case a squad would stand pressed against an
-          // already-broken wall doing nothing at all: the old code only looked
-          // for a COMPLETE ring, so one destroyed cell made the assault target
-          // vanish while the surviving cells still physically blocked the way.
-          // Which ring is actually in our way right now? Not necessarily the
-          // outermost one — after breaching an outer ring the NEXT ring in
-          // becomes the obstacle, and the squad has to deal with that one.
-          const cen = this._centroid(members);
-          const layer = target.walls ? blockingLayerFor(target, cen) : null;
-
-          if (layer) {
-            const gap = nearestGap(target, layer, cen);
-            if (gap) {
-              ax = gap.pos.x; ay = gap.pos.y;              // there is a way in — take it
-            } else {
-              const near = nearestCell(target, layer, cen); // no way in — make one
-              if (near) { ax = near.pos.x; ay = near.pos.y; }
-            }
-          }
-          // Otherwise the path ahead is clear — press straight on to the target.
-          g.anchor = { x: ax, y: ay };
+          // There used to be a wall phase here, choosing between breaching the
+          // nearest cell and pouring through an existing gap. Walls are gone,
+          // so the path is always clear.
+          g.anchor = { x: target.position.x, y: target.position.y };
         }
       } else if (g.status === 'defending') {
         // Guard point: an explicit one (boss squads), a mining node, else the
@@ -160,23 +131,6 @@ export class GroupSystem {
             const dx = best.position.x - cpos.x, dy = best.position.y - cpos.y;
             const d = Math.sqrt(bd) || 1;
             let reach = Math.min(d, 0.55 * BASE_DEFENSE_RADIUS);
-
-            // ── Hold the line behind your own wall ──────────────────────────
-            //
-            // If this base has a wall standing, the squad stops INSIDE it
-            // instead of marching out to meet the attackers. Everything then
-            // falls out of the existing combat rules: the soldiers whose range
-            // reaches past the wall shoot, the rest simply hold, and the wall —
-            // not the defenders — soaks the incoming damage.
-            //
-            // That is the trade a wall is supposed to buy. Walking out in front
-            // of it threw that away, which is why a big defending squad used to
-            // fare WORSE than two or three soldiers who happened to stay put.
-            const wall = guarded ? outermostLayer(guarded) : null;
-            if (wall) {
-              const inside = Math.max(0, wall.radius - WALL_CELL_SIZE - FORMATION_SPACING);
-              reach = Math.min(reach, inside);
-            }
 
             anchor = { x: cpos.x + (dx / d) * reach, y: cpos.y + (dy / d) * reach };
           }
@@ -236,46 +190,6 @@ export class GroupSystem {
     return false;
   }
 
-  /**
-   * Wall collision: an enemy soldier cannot cross a base's outermost COMPLETE
-   * wall ring — it's pushed back to just outside until that ring is breached.
-   * (Own soldiers pass freely.)
-   */
-  /**
-   * Stop enemies walking through standing wall.
-   *
-   * The rule is about CROSSING, not about being inside. A ring is solid at the
-   * bearings where its cells still stand and open where one has been destroyed,
-   * so knocking out a single cell opens a doorway that attackers must funnel
-   * through — and anyone who came in that way is then free to move about
-   * inside rather than being shoved back out.
-   *
-   * Previously an incomplete ring stopped blocking entirely, so one broken cell
-   * made the whole wall irrelevant and soldiers crossed it anywhere.
-   */
-  _enforceWalls(state) {
-    const structures = [];
-    for (const [, b] of state.bases) structures.push(b);
-    for (const [, boss] of state.bosses) structures.push(boss);
-
-    for (const b of structures) {
-      if (!b.walls?.length) continue;
-
-      for (const layer of b.walls) {
-        if (!layer.cells.length) continue;
-        const R = layer.radius + WALL_CELL_SIZE * 0.6;
-
-        state.grid.forEachNear(b.position.x, b.position.y, R + 40, (s) => {
-          if (s.hp <= 0 || !state.areEnemies(s.ownerId, b.ownerId)) return;
-          const from = { x: s.prevX ?? s.position.x, y: s.prevY ?? s.position.y };
-          if (!crossesWall(b, layer, from, s.position)) return;
-          const p = pushOutside(b, layer, s.position);
-          s.position.x = p.x;
-          s.position.y = p.y;
-        });
-      }
-    }
-  }
 
   /** Free an attacking group after its target dies: hold position (do NOT retreat). */
   _release(state, g, members) {

@@ -134,7 +134,7 @@ export class HUDRenderer {
     }
   }
 
-  // Blink the Base button red while the mother base (or its walls) is under attack.
+  // Blink the Base button red while the mother base is under attack.
   _updateBaseAlert(state, player) {
     if (!this._cmdBase) return;
     const underAttack = (state.time - (player.base.lastAttackedAt ?? -Infinity)) < 1500;
@@ -232,9 +232,8 @@ export class HUDRenderer {
     const pop  = state.soldierPop(player.id);
     const cap  = state.popCap(player);
 
-    const queued = {}; // soldiers + walls (two separate queues, shown per button)
+    const queued = {};
     for (const e of base.soldierQueue) queued[e.type] = (queued[e.type] || 0) + e.count;
-    for (const e of base.wallQueue)    queued[e.type] = (queued[e.type] || 0) + e.count;
     const turretQ = {};
     for (const e of base.turretQueue) turretQ[e.type] = (turretQ[e.type] || 0) + 1;
 
@@ -292,8 +291,7 @@ export class HUDRenderer {
       if (!def) continue; // safety: ignore any button without a valid unit type
       const locked = !base.unlocked.has(unit);
       const count  = queued[unit] || 0;
-      const isWall = unit === 'sentinel'; // the Defender is a wall — no population cost
-      const cantAfford = !locked && (gold < def.cost || (!isWall && pop + def.pop > cap));
+      const cantAfford = !locked && (gold < def.cost || pop + def.pop > cap);
       btn.classList.toggle('locked', locked);
       btn.classList.toggle('active', count > 0 && !locked);
       btn.classList.toggle('cant-afford', cantAfford && count === 0);

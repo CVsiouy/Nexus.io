@@ -1,7 +1,6 @@
 import { Boss, Soldier, Group } from '../entities.js';
 import {
   WORLD_SIZE, BOSS_COUNT, BOSS_FIRST_MS, BOSS_STAGGER_MS, BOSS_SPREAD,
-  BOSS_WALL_CELLS, BOSS_WALL_RADIUS, BOSS_WALL_CELL_HP,
   BOSS_SQUAD_SIZE, BOSS_SQUAD_INTERVAL_MS, BOSS_MAX_SQUADS,
   BOSS_SOLDIER_HP_MULT, BOSS_SOLDIER_DMG_MULT,
 } from '../constants.js';
@@ -19,11 +18,11 @@ import {
  * no idea what to do about it.
  *
  * Now it is a place rather than a creature. It sits still in the centre behind
- * a ring of wall, grows a small garrison on a slow timer, and waits. That makes
+ * a small garrison on a slow timer, and waits. That makes
  * the middle of the map a thing worth contesting — and because killing one
  * grants permanent income, contesting it EARLY compounds.
  *
- * Deliberately absent: no economy, no healing, no wall repair, no rebuilding a
+ * Deliberately absent: no economy, no healing, no rebuilding a
  * broken ring. Everything it has, it starts with. Damage you do to a boss is
  * permanent, so several players can wear one down across a match, and a failed
  * assault still leaves it weaker for whoever comes next.
@@ -60,18 +59,6 @@ export class BossSystem {
     const y = BOSS_COUNT === 1 ? c : c + Math.sin(angle) * BOSS_SPREAD;
 
     const boss = new Boss(state.newId(), x, y, index);
-
-    // One complete ring, built once. Nothing ever repairs or replaces it, so
-    // every cell an attacker destroys stays destroyed for the rest of the match.
-    boss.walls = [{
-      ring: 0,
-      radius: BOSS_WALL_RADIUS,
-      maxCells: BOSS_WALL_CELLS,
-      cells: Array.from({ length: BOSS_WALL_CELLS }, (_, slot) => ({
-        slot, hp: BOSS_WALL_CELL_HP, maxHp: BOSS_WALL_CELL_HP,
-        lastHit: -Infinity,
-      })),
-    }];
 
     state.bosses.set(boss.id, boss);
     state.event('bossSpawned', { id: boss.id, index, x, y });

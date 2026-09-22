@@ -281,16 +281,18 @@ test('you cannot spend skill points you do not have', () => {
   assert.equal(player.base.skillPoints, 0);
 });
 
-test('queueing a unit adds to the right queue and respects unlocks', () => {
+test('queueing a unit respects unlocks', () => {
   const sim = new Simulation({ logger: quiet });
   const base = sim.state.players.get('p0').base;
 
   assert.equal(sim.applyCommand('p0', { t: 'queue', unit: 'grunt', n: 1 }).ok, true);
   assert.equal(base.soldierQueue.length, 1);
 
-  // The Defender builds walls, so it goes to the parallel wall queue.
-  assert.equal(sim.applyCommand('p0', { t: 'queue', unit: 'sentinel', n: 1 }).ok, true);
-  assert.equal(base.wallQueue.length, 1);
+  // 'sentinel' was the Defender, which built walls into a second parallel
+  // queue. Walls are gone from the game, so it is no longer buildable at all —
+  // and this asserts that, because leaving it unlocked would let a hand-sent
+  // command still raise a wall the UI never offers.
+  assert.equal(sim.applyCommand('p0', { t: 'queue', unit: 'sentinel', n: 1 }).ok, false);
 
   // Vanguard unlocks at level 20 — not available at level 1.
   assert.equal(sim.applyCommand('p0', { t: 'queue', unit: 'vanguard', n: 1 }).ok, false);

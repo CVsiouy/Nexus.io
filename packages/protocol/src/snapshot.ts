@@ -47,7 +47,7 @@
  * v2: removed the per-base conquestGoldBonus (permanent stacking income was
  *     replaced by a one-time flat bounty).
  * v3: the single roaming boss became a list of fortified bosses, each with its
- *     own wall ring; bases gained bossBonus (permanent income from boss kills).
+ *     own ring; bases gained bossBonus (permanent income from boss kills).
  */
 export const SNAPSHOT_VERSION = 3;
 
@@ -171,20 +171,7 @@ export function encodeSnapshot(snap: any, keyframe = false): ArrayBuffer {
 
     // Build queues (small, and they change often enough to matter to the HUD).
     writeQueue(w, b.soldierQueue);
-    writeQueue(w, b.wallQueue);
     writeQueue(w, b.turretQueue);
-
-    // Walls: 2 bytes per cell.
-    w.u8(b.walls.length);
-    for (const layer of b.walls) {
-      w.u8(layer.ring);
-      w.u8(layer.maxCells);
-      w.u8(layer.cells.length);
-      for (const c of layer.cells) {
-        w.u8(c.slot);
-        w.u8(Math.max(0, Math.min(255, Math.round((c.hp / c.maxHp) * 255))));
-      }
-    }
 
     if (keyframe) {
       // Static for the whole match — a base never moves and never changes id,
@@ -268,16 +255,6 @@ export function encodeSnapshot(snap: any, keyframe = false): ArrayBuffer {
     w.xy(b.x, b.y);
     w.u16(Math.round(b.hp));
     w.u16(Math.round(b.maxHp));
-    w.u8(b.walls.length);
-    for (const layer of b.walls) {
-      w.u8(layer.maxCells);
-      w.u8(layer.cells.length);
-      w.u16(Math.round(layer.radius));
-      for (const c of layer.cells) {
-        w.u8(c.slot);
-        w.u8(Math.max(0, Math.min(255, Math.round((c.hp / c.maxHp) * 255))));
-      }
-    }
   }
 
   return w.done();
@@ -349,24 +326,7 @@ export function decodeSnapshot(buffer: ArrayBuffer | Uint8Array, prev?: any): an
     const sinceHit = r.u16() * 10;
 
     const soldierQueue = readQueue(r);
-    const wallQueue = readQueue(r);
     const turretQueue = readQueue(r);
-
-    const walls: any[] = [];
-    const layerCount = r.u8();
-    for (let l = 0; l < layerCount; l++) {
-      const ring = r.u8();
-      const maxCells = r.u8();
-      const cellCount = r.u8();
-      const cells: any[] = [];
-      for (let c = 0; c < cellCount; c++) {
-        const slot = r.u8();
-        const hpPct = r.u8() / 255;
-        cells.push({ slot, hp: hpPct * 8000, maxHp: 8000 });
-      }
-      // radius is derived the same way walls.js derives it
-      walls.push({ ring, radius: 44 + 34 + ring * 30, maxCells, cells });
-    }
 
     let name: string, color: number, maxHp: number, unlockedMask: number;
     let miningBonus: number, bossBonus: number, goldMult: number;
@@ -419,8 +379,8 @@ export function decodeSnapshot(buffer: ArrayBuffer | Uint8Array, prev?: any): an
         specialization: SPECS[(flags >> 3) & 3] ?? null,
         spawnProtected: !!(flags & 4),
         lastAttackedAt: time - sinceHit,
-        unlocked, walls,
-        soldierQueue, wallQueue, turretQueue,
+        unlocked,
+        soldierQueue, turretQueue,
       },
     });
   }
@@ -524,21 +484,7 @@ export function decodeSnapshot(buffer: ArrayBuffer | Uint8Array, prev?: any): an
     const { x, y } = r.xy();
     const hp = r.u16();
     const maxHp = r.u16();
-    const walls: any[] = [];
-    const layerCount = r.u8();
-    for (let l = 0; l < layerCount; l++) {
-      const maxCells = r.u8();
-      const cellCount = r.u8();
-      const radius = r.u16();
-      const cells: any[] = [];
-      for (let c = 0; c < cellCount; c++) {
-        const slot = r.u8();
-        const hpPct = r.u8() / 255;
-        cells.push({ slot, hp: hpPct, maxHp: 1 });
-      }
-      walls.push({ ring: l, radius, maxCells, cells });
-    }
-    bosses.push({ id: bid, index, x, y, hp, maxHp, rotation: 0, walls });
+    bosses.push({ id: bid, index, x, y, hp, maxHp, rotation: 0 });
   }
 
   return {

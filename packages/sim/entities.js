@@ -37,24 +37,21 @@ export class Base {
     this.rotation        = 0;             // visual gear rotation (radians)
     this.spawnProtected  = true;
     this.protectTimer    = SPAWN_PROTECT;
-    this.unlocked        = new Set(['grunt', 'sentinel']); // grunt + Defender(walls) from start
-    this.lastAttackedAt  = -Infinity; // last time the base or its walls took damage
+    // Walls are gone from the game entirely, so 'sentinel' (the Defender, which
+    // WAS a wall cell) is no longer a buildable unit at all.
+    this.unlocked        = new Set(['grunt']);
+    this.lastAttackedAt  = -Infinity; // last time the base took damage
 
-    // SEPARATE queues so soldiers and walls build in PARALLEL (neither blocks the
-    // other). Each has its own build timer. Shape: [{ type, count }].
+    // Shape: [{ type, count }]. There used to be a second queue beside this one
+    // for walls, built in parallel; walls are gone.
     this.soldierQueue    = [];
-    this.wallQueue       = [];
     this.soldierBuildTimer = 0;
-    this.wallBuildTimer    = 0;
 
     // Garrison: soldiers held inside the base (count), released together as a squad.
     this.garrison          = STARTING_GARRISON;
 
     // Turret build queue (dormant — turrets disabled for now). Shape: [{ type }].
     this.turretQueue     = [];
-
-    // Defensive walls: concentric ring layers of static cells (see walls.js).
-    this.walls           = [];
 
     // Skill points earned on level-up, spent on soldier buffs (see player.buffs).
     this.skillPoints     = 0;
@@ -84,8 +81,8 @@ export class Soldier {
     this.slot       = 0;    // formation slot index within the group
     this.donateTo   = null; // (Team mode) teammate id this soldier is walking over to join
 
-    // Where this soldier was at the start of the tick. Wall collision compares
-    // the two to tell "walked through standing wall" from "already inside".
+    // Where this soldier was at the start of the tick. Kept for movement
+    // bookkeeping; it previously also drove wall-crossing checks.
     this.prevX      = x;
     this.prevY      = y;
   }
@@ -203,7 +200,7 @@ export class MineNode {
 
 // ─── Boss (a fortified neutral objective, not a roaming monster) ───────────────
 //
-// It never moves, never heals, and never rebuilds its wall. It grows a small
+// It never moves and never heals. It grows a small
 // garrison on a slow timer and otherwise just sits there being worth taking.
 export class Boss {
   constructor(id, x, y, index = 0) {
@@ -216,9 +213,6 @@ export class Boss {
     this.rotation   = 0;
     this.damage     = 18;
     this.atkCd      = 0;
-
-    /** One ring, built once at spawn. Never repaired, never extended. */
-    this.walls      = [];
 
     this.spawnTimer = 0;          // ms toward the next defensive squad
     this.squadsMade = 0;
