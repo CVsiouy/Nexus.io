@@ -117,11 +117,11 @@ export class GameRenderer {
       // is the label you are looking at when you decide whether to commit an
       // army, so "I cannot attack that one" has to be readable from here.
       const atPeace = !isMe && state.hasPact?.(state.playerId, player.id);
-      const text = isMe
-        ? `${player.name ?? 'You'} (you)`
-        : `${atPeace ? '🕊 ' : ''}${player.name ?? player.id}`;
+      const text = isMe ? `${player.name ?? 'You'} (you)` : (player.name ?? player.id);
       if (label.text !== text) label.text = text;
       label.style.fill = isMe ? 0x0077cc : (atPeace ? 0x16a34a : 0x334155);
+
+      this._drawPeaceMark(state, player, cam, atPeace);
 
       // The world is drawn zoomed out, so a label scaled with it would be
       // unreadable. Cancel out the camera zoom to keep a constant size on
@@ -134,6 +134,44 @@ export class GameRenderer {
 
     // Hide labels for anyone eliminated, rather than destroying and rebuilding.
     for (const [id, label] of this._labels) if (!seen.has(id)) label.visible = false;
+    for (const [id, mark] of this._peaceMarks ?? []) if (!seen.has(id)) mark.visible = false;
+  }
+
+  /**
+   * 🤝 above a mother base that is in a truce.
+   *
+   * On the base itself rather than only in the HUD, because this is the thing
+   * you are looking at when you decide whether to send an army — and a HUD
+   * list off in the corner is not where that decision gets made.
+   *
+   * Drawn for EVERY truce, not only your own: two rivals making peace with
+   * each other changes what you should do next, and it is public anyway the
+   * moment their armies visibly stop fighting. Yours is drawn solid, theirs
+   * faint, so the one that constrains you is the one that stands out.
+   */
+  _drawPeaceMark(state, player, cam, withMe) {
+    this._peaceMarks ??= new Map();
+    const any = withMe || state.hasAnyPact?.(player.id);
+
+    let mark = this._peaceMarks.get(player.id);
+    if (!mark) {
+      if (!any) return;                       // nothing to show, nothing to build
+      mark = new PIXI.Text('🤝', {
+        fontFamily: 'Segoe UI Emoji, Apple Color Emoji, sans-serif',
+        fontSize: 22,
+      });
+      mark.anchor.set(0.5, 1);
+      this._labelLayer.addChild(mark);
+      this._peaceMarks.set(player.id, mark);
+    }
+
+    mark.visible = !!any;
+    if (!any) return;
+    mark.alpha = withMe ? 1 : 0.45;
+    // Same zoom cancellation as the name labels, and sat just above them so
+    // the two never overlap at any zoom.
+    mark.scale.set(1 / cam.zoom);
+    mark.position.set(player.base.position.x, player.base.position.y - 84);
   }
 
   /**

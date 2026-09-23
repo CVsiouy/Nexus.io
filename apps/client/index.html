@@ -979,16 +979,6 @@
       font-family: 'Rajdhani', sans-serif; font-size: 17px;
       letter-spacing: 2px; color: #64748b;
     }
-    /* The way out of a match you are no longer playing. */
-    #sp-exit {
-      margin-left: 10px; cursor: pointer;
-      background: rgba(255,255,255,0.14);
-      border: 1.5px solid rgba(255,255,255,0.35); border-radius: 14px;
-      color: #fff; font-family: 'Rajdhani', sans-serif;
-      font-size: 11px; font-weight: 700; letter-spacing: 1px;
-      padding: 5px 12px; min-height: 32px;
-    }
-    #sp-exit:hover { background: rgba(220,38,38,0.85); border-color: #dc2626; }
     @keyframes spFade { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 
     /* Persistent corner tag while spectating */
@@ -996,10 +986,32 @@
       position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
       background: rgba(220,38,38,0.92); color: #fff;
       font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 700;
-      letter-spacing: 2px; padding: 4px 16px; border-radius: 14px;
-      display: none; pointer-events: none; z-index: 25;
+      letter-spacing: 2px; padding: 4px 6px 4px 16px; border-radius: 16px;
+      display: none; align-items: center; gap: 10px;
+      /* NOT none, unlike every other tag: this one carries the only way out
+         of a match you are no longer playing in. */
+      pointer-events: auto; z-index: 25;
     }
-    #spectate-tag.vis { display: block; }
+    #spectate-tag.vis { display: flex; }
+
+    /*
+     * The way out.
+     *
+     * It lives on this tag rather than on #spectate-banner — where it was
+     * first put — because the banner is `pointer-events: none` and fades
+     * itself to nothing after 3.5 seconds. A button there was unclickable
+     * even during those 3.5 seconds, and gone afterwards, which is
+     * indistinguishable from never having added it.
+     */
+    #sp-exit {
+      cursor: pointer; flex-shrink: 0;
+      background: rgba(255,255,255,0.16);
+      border: 1.5px solid rgba(255,255,255,0.45); border-radius: 14px;
+      color: #fff; font-family: 'Rajdhani', sans-serif;
+      font-size: 12px; font-weight: 700; letter-spacing: 1.5px;
+      padding: 0 14px; min-height: 34px;
+    }
+    #sp-exit:hover, #sp-exit:active { background: #fff; color: #dc2626; }
 
     /* ─── Final standings ─── */
     /* Eight rows is the single biggest block on the game-over screen, so its
@@ -2413,7 +2425,10 @@
       <button id="fs-btn" class="strip-btn" title="Fullscreen">⛶</button>
 
       <button id="spec-chip" class="strip-btn" title="Choose your specialization">⭐</button>
-      <div id="spectate-tag">SPECTATING</div>
+      <div id="spectate-tag">
+        <span>SPECTATING</span>
+        <button id="sp-exit" type="button" title="Leave the match and return to the home screen">✕ EXIT</button>
+      </div>
     </div>
     <!--
       In-match tutorial. Populated entirely by firstRun.js — empty here so no
@@ -2441,11 +2456,10 @@
     <div id="spectate-banner">
       <span class="sp-title">💀 ELIMINATED</span>
       <span class="sp-sub">Spectating — the match continues</span>
-      <!-- Without this, dying left you watching with no way out until the whole
-           match ended: MENU is hidden online, and the game-over screen (which
-           carries the only other exit) does not appear while others are still
-           playing. -->
-      <button id="sp-exit" type="button">✕ LEAVE</button>
+      <!-- NOTE: the exit button was briefly here. It could not work: this
+           banner is `pointer-events: none` AND fades itself out after 3.5s
+           with `spFade ... forwards`, so the button was unclickable and then
+           invisible. It lives on #spectate-tag instead, which persists. -->
     </div>
 
     <!-- Notifications -->

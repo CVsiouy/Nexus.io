@@ -118,32 +118,26 @@ test('soldier→squad links are rebuilt without being sent', () => {
   assert.ok(checked > 10, 'expected plenty of soldiers in squads to verify');
 });
 
-test('walls survive with their per-cell damage', () => {
-  const sim = developed(300);
-  // Guarantee some walls exist and one is damaged.
-  const base = sim.state.players.get('p1').base;
-  for (let i = 0; i < 12; i++) sim.applyCommand('p1', { t: 'queue', unit: 'sentinel', n: 1 });
-  for (let i = 0; i < 2000; i++) sim.step(TICK_MS);
-  if (base.walls[0]?.cells[0]) base.walls[0].cells[0].hp *= 0.4;
-
-  const snap = sim.getSnapshot();
-  const decoded = decodeSnapshot(encodeSnapshot(snap, true));
-
-  for (const p of snap.players) {
-    const d = decoded.players.find((x: any) => x.id === p.id);
-    assert.equal(d.base.walls.length, p.base.walls.length, 'wall ring count changed');
-    for (let l = 0; l < p.base.walls.length; l++) {
-      assert.equal(d.base.walls[l].cells.length, p.base.walls[l].cells.length, 'cell count changed');
-      assert.equal(d.base.walls[l].maxCells, p.base.walls[l].maxCells);
-      for (let c = 0; c < p.base.walls[l].cells.length; c++) {
-        assert.equal(d.base.walls[l].cells[c].slot, p.base.walls[l].cells[c].slot, 'cell slot changed');
-        const wantPct = p.base.walls[l].cells[c].hp / p.base.walls[l].cells[c].maxHp;
-        const gotPct = d.base.walls[l].cells[c].hp / d.base.walls[l].cells[c].maxHp;
-        assert.ok(Math.abs(gotPct - wantPct) < 0.01, 'cell damage drifted');
-      }
-    }
-  }
-});
+/*
+ * NOTE — 23 September 2026.
+ *
+ * A test named "walls survive with their per-cell damage" stood here. It built
+ * a base, damaged one wall cell, and checked that every ring, slot and damage
+ * fraction came back identical through the codec.
+ *
+ * Walls were removed from the game in "Remove walls entirely; slim boss;
+ * tutorial step fix; 25% slower production" (`9409d11`), and this test has
+ * been failing ever since on `base.walls[0]` being undefined — it was simply
+ * never run, because the server suite is not part of the root `npm test`.
+ *
+ * Replaced by this note rather than deleted, so the record of what the codec
+ * used to guarantee is not lost. The wall encoding itself is gone from
+ * snapshot.ts; see PROJECT_NOTES/06-sim-walls-and-spatial-grid.md for why the
+ * feature went.
+ *
+ * Worth noticing on its own: a suite nobody runs does not report that it is
+ * broken. This one is only reachable via `cd apps/server && npm test`.
+ */
 
 test('non-keyframes carry the static fields forward from the last keyframe', () => {
   // Names, colours and maxHp only travel on keyframes. If the carry-forward is
@@ -199,4 +193,37 @@ test('IS DRAMATICALLY SMALLER THAN JSON — the whole point', () => {
 
   assert.ok(ratio > 6, `expected >6x smaller, got ${ratio.toFixed(1)}x`);
   assert.ok(deltaBytes < keyBytes, 'a delta frame should be smaller than a keyframe');
+});
+
+test('truces survive the wire, in both directions', () => {
+  const sim = developed(30);
+  // Whoever the human took over, plus somebody else still standing.
+  const alive = sim.state.players.values().toArray?.() ??
+    [...(sim.state.players as Map<string, any>).values()];
+  const me = alive.find((p: any) => !p.isBot && p.alive);
+  const them = alive.find((p: any) => p.id !== me.id && p.alive);
+
+  // Forced rather than proposed: this is a test of the codec, and making it
+  // depend on a bot's judgement would make it fail for reasons that have
+  // nothing to do with bytes.
+  sim.state.pacts.set(
+    (sim.state.constructor as any).pactKey(me.id, them.id), sim.state.time + 60000);
+
+  const snap = sim.getSnapshot();
+  assert.equal(snap.pacts.length, 1, 'the snapshot should carry it');
+
+  const decoded: any = decodeSnapshot(encodeSnapshot(snap, true));
+  assert.equal(decoded.pacts.length, 1);
+  const pair = [decoded.pacts[0].a, decoded.pacts[0].b].sort();
+  assert.deepEqual(pair, [me.id, them.id].sort(), 'the same two players come back');
+  // Sent in tenths of a second, so a tenth is the tolerance.
+  assert.ok(Math.abs(decoded.pacts[0].msLeft - 60000) <= 100);
+});
+
+test('a snapshot with no truces still decodes', () => {
+  // The pacts block is appended at the very end and read behind an eof guard,
+  // so the empty case is the one that would break a client talking to an
+  // older server.
+  const decoded: any = decodeSnapshot(encodeSnapshot(developed(10).getSnapshot(), true));
+  assert.deepEqual(decoded.pacts, []);
 });

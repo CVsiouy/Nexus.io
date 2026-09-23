@@ -175,6 +175,15 @@ export class WorldView {
   /** Milliseconds left on their truce, or 0. */
   pactLeft(a, b) { return this.pacts.get(pactKey(a, b)) ?? 0; }
 
+  /** Is this player in a truce with anybody at all? */
+  hasAnyPact(id) {
+    for (const key of this.pacts.keys()) {
+      const [a, b] = key.split('|');
+      if (a === id || b === id) return true;
+    }
+    return false;
+  }
+
   /** Truces I am a party to. */
   myPacts() {
     const out = [];

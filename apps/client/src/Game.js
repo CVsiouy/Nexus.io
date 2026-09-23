@@ -1,6 +1,7 @@
 import * as PIXI from 'pixi.js';
 
 import { WORLD_SIZE, MAX_PACTS, hexToCSS } from '@basewar/sim';
+import { diploSignature } from './ui/diploSignature.js';
 import { WorkerConnection, WebSocketConnection } from './net/Connection.js';
 import { isTypingInto } from './dom.js';
 
@@ -964,16 +965,32 @@ export class Game {
     if (!them || ownerId === this._world.playerId) return;
 
     this._diploWith = ownerId;
+    this._diploSig = null;     // force a rebuild; the signature may be stale
     this._paintDiplomacy();
     document.getElementById('diplo-modal')?.classList.add('vis');
   }
 
   _closeDiplomacy() {
     this._diploWith = null;
+    this._diploSig = null;
     document.getElementById('diplo-modal')?.classList.remove('vis');
     document.getElementById('dp-targets')?.classList.remove('vis');
   }
 
+  /**
+   * Repaint the panel, rebuilding the buttons ONLY if what they say changed.
+   *
+   * This runs every frame, and the first version rebuilt the whole button list
+   * on each one. That made the panel completely unclickable, in a way worth
+   * writing down because it produces no error and looks like a CSS problem:
+   * a click is only delivered when pointerdown and pointerup land on the SAME
+   * element. Replacing the buttons sixty times a second means they never do,
+   * so every press silently went nowhere.
+   *
+   * So the countdown — the one thing that genuinely changes every frame — is
+   * written into existing text, and the buttons are rebuilt only when the set
+   * of things you could do actually differs.
+   */
   _paintDiplomacy() {
     const id = this._diploWith;
     const w = this._world;
@@ -984,13 +1001,9 @@ export class Game {
     // no longer exists, so close rather than grey everything out.
     if (!them?.alive) { this._closeDiplomacy(); return; }
 
-    const dot = document.getElementById('dp-dot');
-    if (dot) dot.style.background = hexToCSS(them.color);
-    const nameEl = document.getElementById('dp-name');
-    if (nameEl) nameEl.textContent = them.name ?? id;
-
     const atPeace = w.hasPact(w.playerId, id);
     const left = Math.ceil(w.pactLeft(w.playerId, id) / 1000);
+
     const status = document.getElementById('dp-status');
     if (status) {
       status.classList.toggle('at-peace', atPeace);
@@ -998,6 +1011,21 @@ export class Game {
         ? `🕊 At peace — ${left}s remaining`
         : (them.isBot ? 'They will answer at once.' : 'They will have to answer you.');
     }
+
+    // Rebuild only when what the buttons say actually changes — on opening,
+    // on a pact forming or breaking, and when somebody is eliminated. See
+    // diploSignature.js for why rebuilding every frame broke every click.
+    const sig = diploSignature(w, id);
+    if (sig === this._diploSig) return;
+    this._diploSig = sig;
+
+    const others = [...w.players.values()].filter(p =>
+      p.alive && p.id !== id && p.id !== w.playerId);
+
+    const dot = document.getElementById('dp-dot');
+    if (dot) dot.style.background = hexToCSS(them.color);
+    const nameEl = document.getElementById('dp-name');
+    if (nameEl) nameEl.textContent = them.name ?? id;
 
     const acts = document.getElementById('dp-actions');
     const targets = document.getElementById('dp-targets');
@@ -1030,9 +1058,6 @@ export class Game {
 
     // "Attack someone else" — available whether or not you are at peace with
     // them, because a truce is exactly when redirecting them is worth most.
-    const others = [...w.players.values()].filter(p =>
-      p.alive && p.id !== id && p.id !== w.playerId);
-
     const sic = this._diploAction(
       '⚔ Ask them to attack…',
       others.length ? 'Point them at somebody else' : 'Nobody else is left',
@@ -1117,7 +1142,19 @@ export class Game {
     if (!strip) return;
     const mine = this._world?.myPacts?.() ?? [];
     strip.classList.toggle('vis', mine.length > 0);
-    if (!mine.length) { strip.replaceChildren(); return; }
+    if (!mine.length) { this._pactSig = ''; strip.replaceChildren(); return; }
+
+    // Nothing here is clickable, so a rebuild would not break anything — but
+    // it is still sixty DOM teardowns a second for a number that changes once.
+    const sig = mine.map(m => m.with).join(',');
+    if (sig === this._pactSig) {
+      const rows = strip.querySelectorAll('.pk-left');
+      mine.forEach((m, i) => {
+        if (rows[i]) rows[i].textContent = `${Math.ceil(m.msLeft / 1000)}s`;
+      });
+      return;
+    }
+    this._pactSig = sig;
 
     strip.replaceChildren(...mine.map(({ with: who, msLeft }) => {
       const row = document.createElement('div');
