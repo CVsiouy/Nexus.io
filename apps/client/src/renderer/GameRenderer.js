@@ -1,7 +1,7 @@
 import * as PIXI from 'pixi.js';
 import {
   WORLD_SIZE, TURRET_DEFS, EATABLE_DEFS,
-  MINE_NODE_RADIUS, BASE_DEFENSE_RADIUS, cellPositions,
+  MINE_NODE_RADIUS, BASE_DEFENSE_RADIUS,
 } from '@basewar/sim';
 
 const GEAR_TEETH = 8;
