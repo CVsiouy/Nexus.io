@@ -426,8 +426,33 @@ export class InputSystem {
       return;
     }
 
+    // A base you are at peace with is not a target, whatever you have
+    // selected — so that tap always means "talk", which is also the only way
+    // back out of the truce.
+    if (hit?.kind === 'pactBase' && hit.entity?.ownerId) {
+      this.onDiplomacy?.(hit.entity.ownerId);
+      return;
+    }
+
     const sel = this.selectedGroups();
-    if (!sel.length) return;
+
+    // Nothing selected, and you tapped somebody's mother base? Then you meant
+    // to talk to them.
+    //
+    // This tap used to fall straight through the `!sel.length` guard below and
+    // do nothing at all, so diplomacy costs no gesture that was already spoken
+    // for — and the same tap WITH squads selected still orders the attack it
+    // always did. One tap, two meanings, but the selection makes which one
+    // unambiguous before your finger lands.
+    if (!sel.length) {
+      const base = hit?.entity;
+      if ((hit?.kind === 'enemy' || hit?.kind === 'teammateBase') &&
+          base?.ownerId && base.ownerId !== w.playerId && w.players?.has(base.ownerId)) {
+        this.onDiplomacy?.(base.ownerId);
+      }
+      return;
+    }
+
     const ids = sel.map(g => g.id);
 
     // Team mode: tapping a teammate's base donates a soldier to them.

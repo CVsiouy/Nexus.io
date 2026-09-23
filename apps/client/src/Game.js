@@ -1,6 +1,6 @@
 import * as PIXI from 'pixi.js';
 
-import { WORLD_SIZE } from '@basewar/sim';
+import { WORLD_SIZE, MAX_PACTS, hexToCSS } from '@basewar/sim';
 import { WorkerConnection, WebSocketConnection } from './net/Connection.js';
 import { isTypingInto } from './dom.js';
 
@@ -357,6 +357,14 @@ export class Game {
       btn.addEventListener('click', () => this._send({ t: 'upgrade', kind: btn.dataset.upgrade }));
     });
 
+    // ── Diplomacy ────────────────────────────────────────────────────────────
+    // Tapping another player's mother base is the way in — see
+    // InputSystem._handleClick for why that tap was free to take.
+    this._input.onDiplomacy = (ownerId) => this._openDiplomacy(ownerId);
+    document.getElementById('dp-close')?.addEventListener('click', () => this._closeDiplomacy());
+    document.getElementById('of-yes')?.addEventListener('click', () => this._answerOffer(true));
+    document.getElementById('of-no')?.addEventListener('click', () => this._answerOffer(false));
+
     // NOTE: the ⚑ RALLY button was wired here from commit "Client: upgrade
     // buttons, rally points, boss countdown" (a4dbfb6) until the diplomacy
     // pass — tap to arm, tap the map to plant, tap again to clear. Removed
@@ -700,6 +708,10 @@ export class Game {
     if (this._running && !this._attract && !this._spectating) {
       this._firstRun?.update(world, this._camera);
       this._updateBossTimer();
+      this._updatePactStrip();
+      // Repainted live, not just on open: the countdown runs, and a truce can
+      // lapse or be broken by the other side while you are reading the panel.
+      if (this._diploWith) this._paintDiplomacy();
       // The walkthrough owns match one; contextual tips take over once it is
       // finished, so a new player is never handed two things to read at once.
       if (!this._firstRun?.active) this._tips?.update(world, performance.now());
@@ -795,6 +807,20 @@ export class Game {
           // Eight players share one event stream, so check it's actually mine
           // before opening a modal.
           if (ev.data.ownerId === this._world.playerId) this._showSpecModal();
+          break;
+
+        // Somebody wants something from you. Only humans raise these — a bot
+        // answers inside applyCommand, where there is nothing to wait for.
+        case 'proposal':
+          if (ev.data.to === this._world.playerId) this._showOffer(ev.data);
+          break;
+
+        // A truce you are in has changed hands. The sim already sent the words
+        // through `notify`; this is only about keeping an open panel honest.
+        case 'pactFormed':
+        case 'pactBroken':
+        case 'pactEnded':
+          if (this._diploWith) this._paintDiplomacy();
           break;
 
         case 'bossIncoming': {
@@ -923,6 +949,190 @@ export class Game {
    * step with the thing it is counting down to — and it stays correct through
    * a pause or a slow frame.
    */
+
+  // ── Diplomacy ──────────────────────────────────────────────────────────────
+  //
+  // The panel is rebuilt from the world every time it opens, and never caches
+  // a decision: who is alive, who will still speak to you and how long a truce
+  // has left all change minute to minute, and a stale button here would offer
+  // a deal the simulation then refuses.
+
+  /** Tapping another player's mother base opened this. */
+  _openDiplomacy(ownerId) {
+    if (this._spectating || this._gameOver) return;
+    const them = this._world?.players?.get(ownerId);
+    if (!them || ownerId === this._world.playerId) return;
+
+    this._diploWith = ownerId;
+    this._paintDiplomacy();
+    document.getElementById('diplo-modal')?.classList.add('vis');
+  }
+
+  _closeDiplomacy() {
+    this._diploWith = null;
+    document.getElementById('diplo-modal')?.classList.remove('vis');
+    document.getElementById('dp-targets')?.classList.remove('vis');
+  }
+
+  _paintDiplomacy() {
+    const id = this._diploWith;
+    const w = this._world;
+    const them = id && w?.players?.get(id);
+    const modal = document.getElementById('diplo-modal');
+    if (!modal) return;
+    // They died while the panel was open. Nothing here applies to a base that
+    // no longer exists, so close rather than grey everything out.
+    if (!them?.alive) { this._closeDiplomacy(); return; }
+
+    const dot = document.getElementById('dp-dot');
+    if (dot) dot.style.background = hexToCSS(them.color);
+    const nameEl = document.getElementById('dp-name');
+    if (nameEl) nameEl.textContent = them.name ?? id;
+
+    const atPeace = w.hasPact(w.playerId, id);
+    const left = Math.ceil(w.pactLeft(w.playerId, id) / 1000);
+    const status = document.getElementById('dp-status');
+    if (status) {
+      status.classList.toggle('at-peace', atPeace);
+      status.textContent = atPeace
+        ? `🕊 At peace — ${left}s remaining`
+        : (them.isBot ? 'They will answer at once.' : 'They will have to answer you.');
+    }
+
+    const acts = document.getElementById('dp-actions');
+    const targets = document.getElementById('dp-targets');
+    if (!acts || !targets) return;
+    acts.replaceChildren();
+    targets.replaceChildren();
+    targets.classList.remove('vis');
+
+    if (atPeace) {
+      // Breaking is the only thing left to offer, and the subtitle states the
+      // price rather than hiding it behind a confirmation nobody reads.
+      acts.appendChild(this._diploAction(
+        '⚔ Break the truce',
+        'Attack them again now — they will never agree to another with you',
+        () => { this._send({ t: 'diplo', kind: 'break', to: id }); this._closeDiplomacy(); },
+        { danger: true },
+      ));
+    } else {
+      const mine = w.myPacts().length;
+      const full = mine >= MAX_PACTS;
+      acts.appendChild(this._diploAction(
+        '🕊 Propose a truce',
+        full
+          ? `You already hold ${mine} truces — the most anyone may`
+          : 'Neither of you may attack the other while it holds',
+        () => { this._send({ t: 'diplo', kind: 'truce', to: id }); this._closeDiplomacy(); },
+        { disabled: full },
+      ));
+    }
+
+    // "Attack someone else" — available whether or not you are at peace with
+    // them, because a truce is exactly when redirecting them is worth most.
+    const others = [...w.players.values()].filter(p =>
+      p.alive && p.id !== id && p.id !== w.playerId);
+
+    const sic = this._diploAction(
+      '⚔ Ask them to attack…',
+      others.length ? 'Point them at somebody else' : 'Nobody else is left',
+      () => targets.classList.toggle('vis'),
+      { disabled: !others.length },
+    );
+    acts.appendChild(sic);
+
+    for (const other of others) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dp-target';
+      const d = document.createElement('span');
+      d.className = 'dp-dot';
+      d.style.background = hexToCSS(other.color);
+      btn.appendChild(d);
+      btn.appendChild(document.createTextNode(other.name ?? other.id));
+      btn.addEventListener('click', () => {
+        this._send({ t: 'diplo', kind: 'sic', to: id, at: other.id });
+        this._closeDiplomacy();
+      });
+      targets.appendChild(btn);
+    }
+  }
+
+  _diploAction(title, sub, onClick, { danger = false, disabled = false } = {}) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dp-act' + (danger ? ' danger' : '');
+    b.disabled = disabled;
+    const t = document.createElement('span');
+    t.className = 'dp-act-t';
+    t.textContent = title;
+    const s = document.createElement('span');
+    s.className = 'dp-act-s';
+    s.textContent = sub;
+    b.append(t, s);
+    if (!disabled) b.addEventListener('click', onClick);
+    return b;
+  }
+
+  /**
+   * Another human has asked you for something.
+   *
+   * Only one at a time: a queue of offers would be a second thing to manage
+   * mid-fight, and an offer has fifteen seconds to live anyway.
+   */
+  _showOffer(data) {
+    if (this._spectating || this._gameOver) return;
+    this._offerFrom = data.from;
+    const el = document.getElementById('diplo-offer');
+    const txt = document.getElementById('of-text');
+    if (!el || !txt) return;
+    txt.textContent = data.kind === 'truce'
+      ? `🕊 ${data.fromName} proposes a truce`
+      : `⚔ ${data.fromName} asks you to attack ${data.atName}`;
+    el.classList.add('vis');
+    clearTimeout(this._offerTimer);
+    this._offerTimer = setTimeout(() => this._hideOffer(), data.inMs ?? 15000);
+  }
+
+  _hideOffer() {
+    this._offerFrom = null;
+    clearTimeout(this._offerTimer);
+    document.getElementById('diplo-offer')?.classList.remove('vis');
+  }
+
+  _answerOffer(accepted) {
+    if (!this._offerFrom) return;
+    this._send({ t: 'diplo', kind: accepted ? 'accept' : 'decline', to: this._offerFrom });
+    this._hideOffer();
+  }
+
+  /**
+   * The truces you hold, under the leaderboard, counting down.
+   *
+   * A pact you cannot see the clock on is a pact you will forget and then be
+   * surprised by — which is the one failure mode a timed alliance has.
+   */
+  _updatePactStrip() {
+    const strip = document.getElementById('pact-strip');
+    if (!strip) return;
+    const mine = this._world?.myPacts?.() ?? [];
+    strip.classList.toggle('vis', mine.length > 0);
+    if (!mine.length) { strip.replaceChildren(); return; }
+
+    strip.replaceChildren(...mine.map(({ with: who, msLeft }) => {
+      const row = document.createElement('div');
+      row.className = 'pk-row';
+      const name = document.createElement('span');
+      name.className = 'pk-name';
+      name.textContent = `🕊 ${this._world.players.get(who)?.name ?? who}`;
+      const t = document.createElement('span');
+      t.className = 'pk-left';
+      t.textContent = `${Math.ceil(msLeft / 1000)}s`;
+      row.append(name, t);
+      return row;
+    }));
+  }
+
   _updateBossTimer() {
     const el = document.getElementById('boss-timer');
     if (!el) return;
@@ -1145,6 +1355,10 @@ export class Game {
     // build strip, command bar, buffs. Input is already disabled, so leaving
     // them on screen only implied they still did something.
     document.body.classList.add('spectating');
+    // Nothing diplomatic survives your base: no pact of yours can hold and no
+    // offer can be answered, so neither should stay on screen.
+    this._closeDiplomacy();
+    this._hideOffer();
     this._showEliminatedBy();   // the event may have landed before or after this
     // Dying mid-walkthrough ends it: the remaining steps assume a live base.
     this._firstRun?.finish();

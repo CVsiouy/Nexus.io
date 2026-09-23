@@ -263,6 +263,25 @@ export function encodeSnapshot(snap: any, keyframe = false): ArrayBuffer {
     w.u16(Math.round(b.maxHp));
   }
 
+  // ── Truces ────────────────────────────────────────────────────────────────
+  //
+  // APPENDED at the very end, which is the rule for this format: inserting a
+  // field anywhere else silently reinterprets every byte after it.
+  //
+  // Sent to everyone rather than filtered per viewer, because one encode
+  // serves the whole room — and because a truce IS public the moment two
+  // armies visibly stop shooting at each other. Bounded by MAX_PACTS times
+  // the seat count, so a dozen rows at the very most.
+  const pacts = snap.pacts ?? [];
+  w.u8(Math.min(255, pacts.length));
+  for (const pact of pacts.slice(0, 255)) {
+    w.u8(seatOf(snap, pact.a));
+    w.u8(seatOf(snap, pact.b));
+    // Tenths of a second: a truce is measured in tens of seconds and the HUD
+    // counts it down in whole ones, so this is finer than anything can read.
+    w.u16(Math.min(65535, Math.round((pact.msLeft ?? 0) / 100)));
+  }
+
   return w.done();
 }
 
@@ -496,9 +515,25 @@ export function decodeSnapshot(buffer: ArrayBuffer | Uint8Array, prev?: any): an
     bosses.push({ id: bid, index, x, y, hp, maxHp, rotation: 0 });
   }
 
+  // Truces. Guarded on remaining bytes rather than read unconditionally: a
+  // client running ahead of a server that predates this block would otherwise
+  // read past the end and throw on every single snapshot.
+  const pacts: any[] = [];
+  if (!r.eof) {
+    const pactCount = r.u8();
+    for (let i = 0; i < pactCount; i++) {
+      const a = r.u8(), b = r.u8();
+      pacts.push({
+        a: seatToId.get(a) ?? `p${a}`,
+        b: seatToId.get(b) ?? `p${b}`,
+        msLeft: r.u16() * 100,
+      });
+    }
+  }
+
   return {
     tick, time, mode, keyframe,
-    players, groups, soldiers, mineNodes, bosses, turrets, projectiles,
+    players, groups, soldiers, mineNodes, bosses, turrets, projectiles, pacts,
     eatables: [], wildlings: [],   // disabled in every mode; see CenterSystem
   };
 }

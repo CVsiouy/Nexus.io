@@ -91,6 +91,13 @@ export function pickTarget(world, wp, zoom, cfg = MOUSE_CONFIG) {
       if (dist2(p.base.position, wp) < ring2) return { kind: 'teammateBase', entity: p.base };
     }
   }
+  // Someone you have a truce with is neither an enemy nor a teammate, and
+  // without a kind of their own their base would answer to no tap at all —
+  // leaving no way to reach the one action that matters there: breaking it.
+  for (const [, p] of world.players) {
+    if (!p.alive || p.id === me || !world.hasPact?.(me, p.id)) continue;
+    if (dist2(p.base.position, wp) < ring2) return { kind: 'pactBase', entity: p.base };
+  }
   for (const [, p] of world.players) {
     if (!p.alive || !world.areEnemies(me, p.id)) continue;
     if (dist2(p.base.position, wp) < ring2) return { kind: 'enemy', entity: p.base };

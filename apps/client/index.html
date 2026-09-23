@@ -1118,6 +1118,131 @@
      * to the message area — corner clusters end around y=60 and the action
      * circles start around y=317 on an 852x393 landscape phone.
      */
+
+    /*
+     * Diplomacy panel — opened by tapping another player's mother base.
+     *
+     * Same shell as #spec-modal (centred card, translucent, above the HUD)
+     * because both are "the game has stopped to ask you something", and two
+     * different-looking answers to that would be two things to learn.
+     */
+    #diplo-modal {
+      position: absolute; top: calc(var(--gut-t) + 46px);
+      left: 50%; transform: translateX(-50%);
+      z-index: 29;
+      display: none; flex-direction: column;
+      width: min(340px, 92vw);
+      padding: 9px 11px 11px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 22px rgba(0,0,0,0.2);
+      pointer-events: auto;
+      font-family: 'Rajdhani', sans-serif;
+    }
+    #diplo-modal.vis { display: flex; }
+
+    #diplo-modal .dp-head {
+      display: flex; align-items: center; gap: 7px; margin-bottom: 2px;
+    }
+    #diplo-modal .dp-dot {
+      width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0;
+      border: 1px solid rgba(0,0,0,0.18);
+    }
+    #diplo-modal .dp-name {
+      flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 14px; font-weight: 700; color: #1a202c;
+    }
+    #diplo-modal .dp-close {
+      background: none; border: none; cursor: pointer;
+      color: #94a3b8; font-size: 17px; line-height: 1;
+      padding: 4px 6px; margin: -4px -6px -4px 0;
+    }
+    #diplo-modal .dp-status {
+      font-size: 10.5px; font-weight: 600; color: #94a3b8;
+      margin-bottom: 7px;
+    }
+    /* A truce in force reads green, so the panel's state is legible before
+       you have read a single word of it. */
+    #diplo-modal .dp-status.at-peace { color: #16a34a; }
+
+    #diplo-modal .dp-act {
+      display: block; width: 100%; cursor: pointer; text-align: left;
+      background: #fff; border: 1.5px solid #e2e8f0; border-radius: 9px;
+      padding: 8px 10px; margin-bottom: 6px;
+      font-family: 'Rajdhani', sans-serif;
+      min-height: 44px;              /* the touch standard from the mobile pass */
+    }
+    #diplo-modal .dp-act:hover:not(:disabled) { border-color: #0077cc; background: #f4faff; }
+    #diplo-modal .dp-act:disabled { opacity: 0.5; cursor: not-allowed; }
+    #diplo-modal .dp-act.danger:hover:not(:disabled) { border-color: #dc2626; background: #fff5f5; }
+    #diplo-modal .dp-act-t {
+      display: block; font-size: 12.5px; font-weight: 700; color: #1a202c;
+    }
+    #diplo-modal .dp-act-s {
+      display: block; font-size: 10px; font-weight: 600; color: #7b8fa1; margin-top: 1px;
+    }
+
+    /* The "attack someone else" step: who, out of everyone still alive. */
+    #diplo-modal .dp-targets { display: none; flex-wrap: wrap; gap: 5px; margin: -1px 0 6px; }
+    #diplo-modal .dp-targets.vis { display: flex; }
+    #diplo-modal .dp-target {
+      cursor: pointer;
+      display: flex; align-items: center; gap: 5px;
+      background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 8px;
+      padding: 6px 9px; min-height: 36px;
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 11.5px; font-weight: 700; color: #1a202c;
+    }
+    #diplo-modal .dp-target:hover { border-color: #dc2626; background: #fff5f5; }
+    #diplo-modal .dp-target .dp-dot { width: 8px; height: 8px; }
+
+    /*
+     * An offer from another human, which is the only part of diplomacy with a
+     * clock on it. Bottom-centre rather than in the middle of the map: it must
+     * be answerable without hiding the fight it is about.
+     */
+    #diplo-offer {
+      position: absolute; left: 50%; transform: translateX(-50%);
+      bottom: calc(var(--gut-b) + 96px);
+      z-index: 30; display: none; align-items: center; gap: 9px;
+      padding: 8px 11px; border-radius: 11px;
+      background: rgba(20,32,45,0.94);
+      box-shadow: 0 4px 18px rgba(0,0,0,0.3);
+      pointer-events: auto;
+      font-family: 'Rajdhani', sans-serif;
+    }
+    #diplo-offer.vis { display: flex; }
+    #diplo-offer .of-text {
+      font-size: 12px; font-weight: 600; color: #fff; max-width: 210px;
+    }
+    #diplo-offer button {
+      cursor: pointer; border-radius: 9px; min-height: 36px; padding: 6px 12px;
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 11px; font-weight: 700; letter-spacing: 1px;
+      border: 1.5px solid transparent; color: #fff;
+    }
+    #diplo-offer #of-yes { background: #16a34a; }
+    #diplo-offer #of-no  { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.3); }
+
+    /* Truces in force, listed under the leaderboard so you can see the clock
+       running down on the peace you bought. */
+    #pact-strip {
+      display: none; flex-direction: column; gap: 3px;
+      margin-top: 5px; padding-top: 4px;
+      border-top: 1px dashed rgba(0,0,0,0.14);
+    }
+    #pact-strip.vis { display: flex; }
+    #pact-strip .pk-row {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 10px; font-weight: 600; color: #16a34a;
+    }
+    #pact-strip .pk-name {
+      flex: 1; min-width: 0; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+    #pact-strip .pk-left { color: #7b8fa1; font-variant-numeric: tabular-nums; }
     #spec-modal {
       position: absolute; top: calc(var(--gut-t) + 46px);
       left: 50%; transform: translateX(-50%);
@@ -2228,6 +2353,7 @@
       </div>
       <div class="panel-body">
         <div id="lb-entries"></div>
+        <div id="pact-strip"></div>
       </div>
     </div>
 
@@ -2469,6 +2595,33 @@
       The inline styles that used to be on each SELECT button are gone — they
       duplicated .spec-btn and silently overrode the compact sizing.
     -->
+
+    <!--
+      Diplomacy. Opened by tapping another player's mother base with nothing
+      selected — that tap did literally nothing before, whereas the same tap
+      WITH squads selected orders an attack, and still does.
+
+      Everything inside is rebuilt each time it opens, because who is alive,
+      who you have a truce with and who will still speak to you all change
+      minute to minute.
+    -->
+    <div id="diplo-modal">
+      <div class="dp-head">
+        <span class="dp-dot" id="dp-dot"></span>
+        <span class="dp-name" id="dp-name">Player</span>
+        <button class="dp-close" id="dp-close" type="button" title="Close">✕</button>
+      </div>
+      <div class="dp-status" id="dp-status"></div>
+      <div id="dp-actions"></div>
+      <div class="dp-targets" id="dp-targets"></div>
+    </div>
+
+    <!-- An offer from another human. Only ever one at a time. -->
+    <div id="diplo-offer">
+      <span class="of-text" id="of-text"></span>
+      <button id="of-yes" type="button">ACCEPT</button>
+      <button id="of-no" type="button">DECLINE</button>
+    </div>
     <div id="spec-modal">
       <div class="spec-title">Choose your specialization</div>
       <div class="spec-subtitle">Permanent — but there is no hurry.</div>

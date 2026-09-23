@@ -595,3 +595,65 @@ export const TEAM_TINTS  = {
 export function garrisonMode(state) {
   return state?.mode === 'garrison';
 }
+
+// ─── Diplomacy ──────────────────────────────────────────────────────────────
+//
+// Added with the diplomacy pass. Before it, a match was eight players who
+// could only shoot at each other; the only lever you had on anyone else's
+// behaviour was killing them. These numbers set how much a deal is worth and
+// what it costs, which is the whole design: a truce must be long enough to
+// matter, short enough that it cannot become a stalemate, and never available
+// to whoever is already winning.
+
+/** How long a truce holds before it lapses on its own. */
+export const PACT_MS = 75000;
+
+/** After a truce ends, how long before the same pair may make another. */
+export const PACT_COOLDOWN_MS = 30000;
+
+/**
+ * Concurrent truces one player may hold.
+ *
+ * The cap is what stops "make peace with everyone and farm gold in silence".
+ * Two, out of seven possible partners, buys you a flank — not a fortress.
+ */
+export const MAX_PACTS = 2;
+
+/** How long an unanswered proposal to a human stays open. */
+export const PROPOSAL_MS = 15000;
+
+/** How long a bot honours a request to go after somebody in particular. */
+export const SIC_MS = 45000;
+
+/**
+ * How much stronger a bot must be than you before it declines a truce.
+ *
+ * Below this it is not confident enough to turn you down. Above it, it likes
+ * its odds — so peace is something you buy from a position of some strength,
+ * not a button that removes an enemy for free.
+ */
+export const TRUCE_REFUSE_RATIO = 1.4;
+
+/** How much stronger than itself a bot will accept as a directed target. */
+export const SIC_MAX_RATIO = 1.15;
+
+/**
+ * Extra slack on that when you already hold a truce with the bot.
+ *
+ * Diplomacy composes: make peace first and the same bot will take on a target
+ * it would otherwise call too big. That is the reason to spend a pact slot on
+ * someone you never intended to fight anyway.
+ */
+export const SIC_ALLY_SLACK = 1.35;
+
+/**
+ * How far clear of the runner-up someone must be to count as "the leader",
+ * which is the one thing that makes a truce flatly unavailable.
+ *
+ * A margin rather than a bare maximum, because at match start every base has
+ * zero XP and a bare maximum just returns whichever seat iterates first.
+ */
+export const LEADER_MARGIN = 1.15;
+
+/** How much the AI favours a target it was asked to attack. */
+export const SIC_SCORE_BONUS = 1.5;

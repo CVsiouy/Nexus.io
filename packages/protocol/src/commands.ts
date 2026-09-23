@@ -21,6 +21,15 @@ export type TurretKind = 'gun' | 'missile';
 export type SkillStat  = 'atk' | 'def' | 'spd';
 export type SpecChoice = 'bastion' | 'warmonger' | 'prospector';
 export type UpgradeKind = 'mine' | 'barracks' | 'fortify';
+
+/**
+ * The five things you can say to another player.
+ *
+ * `truce` and `sic` are offers you make; `accept` and `decline` answer one
+ * somebody made to you; `break` ends a truce you hold, which the sim records
+ * against you permanently.
+ */
+export type DiploKind = 'truce' | 'sic' | 'accept' | 'decline' | 'break';
 export type PingKind   = 'attack' | 'defend' | 'help' | 'retreat';
 
 /** Entity ids are plain numbers (see packages/sim/IdAllocator.js). */
@@ -31,6 +40,7 @@ export type Command =
   | { t: 'turret';     kind: TurretKind }
   | { t: 'mine' }                                      // legacy alias for upgrade:mine
   | { t: 'upgrade';    kind: UpgradeKind }
+  | { t: 'diplo';      kind: DiploKind; to: string; at?: string }
   | { t: 'skill';      stat: SkillStat }
   | { t: 'spec';       choice: SpecChoice }
   | { t: 'release' }
@@ -51,6 +61,7 @@ export type CommandType = Command['t'];
 const UNITS   = new Set<string>(['grunt', 'sentinel', 'saboteur', 'vanguard']);
 const TURRETS = new Set<string>(['gun', 'missile']);
 const UPGRADE_KINDS = new Set<string>(['mine', 'barracks', 'fortify']);
+const DIPLO_KINDS   = new Set<string>(['truce', 'sic', 'accept', 'decline', 'break']);
 const STATS   = new Set<string>(['atk', 'def', 'spd']);
 const SPECS   = new Set<string>(['bastion', 'warmonger', 'prospector']);
 const PINGS   = new Set<string>(['attack', 'defend', 'help', 'retreat']);
@@ -100,6 +111,21 @@ export function validateCommand(raw: unknown): Command | null {
     case 'upgrade':
       if (typeof c.kind !== 'string' || !UPGRADE_KINDS.has(c.kind)) return null;
       return { t: 'upgrade', kind: c.kind as UpgradeKind };
+
+    // Diplomacy addresses another seat by id, so `to` is checked for shape
+    // here and for existence in the sim — this layer has no player list. The
+    // sim also enforces that you may only ever speak as yourself: the room
+    // passes the SEAT it seated you at, never an id from this message.
+    case 'diplo': {
+      if (typeof c.kind !== 'string' || !DIPLO_KINDS.has(c.kind)) return null;
+      if (typeof c.to !== 'string' || !c.to || c.to.length > 24) return null;
+      const out: any = { t: 'diplo', kind: c.kind as DiploKind, to: c.to };
+      if (c.kind === 'sic') {
+        if (typeof c.at !== 'string' || !c.at || c.at.length > 24) return null;
+        out.at = c.at;
+      }
+      return out as Command;
+    }
     case 'release': return { t: 'release' };
     case 'balance': return { t: 'balance' };
 

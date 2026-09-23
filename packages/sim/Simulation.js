@@ -8,11 +8,15 @@ import { CenterSystem } from './systems/CenterSystem.js';
 import { MiningSystem } from './systems/MiningSystem.js';
 import { BossSystem } from './systems/BossSystem.js';
 import { ProgressionSystem, buyUpgrade } from './systems/ProgressionSystem.js';
+import {
+  DiplomacySystem, botAcceptsTruce, botAcceptsSic, formPact, breakPact,
+  urgeTarget, pactBlocker, pendingProposal, openProposal, closeProposal, nameOf,
+} from './systems/DiplomacySystem.js';
 import { dist2 } from './utils/helpers.js';
 import {
   SOLDIER_DEFS, TURRET_DEFS, MAX_TURRETS_PER_BASE, WORLD_SIZE,
   LATE_JOIN_PROTECT_BASE_MS, LATE_JOIN_PROTECT_PER_MIN_MS, LATE_JOIN_PROTECT_MAX_MS,
-  LATE_JOIN_GOLD_PER_MIN, LATE_JOIN_GOLD_MAX,
+  LATE_JOIN_GOLD_PER_MIN, LATE_JOIN_GOLD_MAX, PACT_COOLDOWN_MS,
 } from './constants.js';
 
 /** How much game time one tick advances. 50ms = 20 ticks per second. */
@@ -61,6 +65,7 @@ export class Simulation {
       boss:   new BossSystem(),
       group:  new GroupSystem(),
       combat: new CombatSystem(),
+      diplo:  new DiplomacySystem(),
     };
 
     // The specialization prompt used to open a DOM modal directly from inside
@@ -212,6 +217,10 @@ export class Simulation {
       // every proximity question they ask.
       s.grid.rebuild(s.soldiers.values());
 
+      // First, so that a truce which lapsed this tick is already gone before
+      // the AI counts threats or the combat pass asks who is an enemy. The
+      // other order would give one tick of phantom peace.
+      this._systems.diplo.update(s);
       this._systems.prog.update(s, dtMs);
       this._systems.prod.update(s, dt, dtMs);
       this._systems.ai.update(s, dtMs);
@@ -287,6 +296,7 @@ export class Simulation {
       case 'balance':    return balanceGroups(this.state, playerId) ? ok() : fail('need two free squads');
       case 'donate':     return this._cmdDonate(playerId, cmd);
       case 'ping':       return this._cmdPing(playerId, cmd);
+      case 'diplo':      return this._cmdDiplo(playerId, cmd);
       default:           return fail(`unknown command '${cmd.t}'`);
     }
   }
@@ -398,6 +408,116 @@ export class Simulation {
    * minors. A fixed vocabulary gives most of the coordination value for almost
    * none of that cost.
    */
+  /**
+   * Diplomacy: propose a truce, ask someone to attack a third player, answer
+   * an offer, or break a pact you hold.
+   *
+   * A bot answers here and now, because there is nothing to wait for — its
+   * judgement is a pure function of the state you can already see. A human is
+   * sent an offer instead and has PROPOSAL_MS to reply, which is the only
+   * asynchronous thing in the command path and the reason `proposals` exists
+   * at all.
+   */
+  _cmdDiplo(playerId, cmd) {
+    const from = this.state.players.get(playerId);
+    if (!from?.alive) return fail('you are eliminated');
+
+    const to = this.state.players.get(cmd.to);
+    if (!to || to.id === from.id) return fail('no such player');
+
+    switch (cmd.kind) {
+      case 'truce':   return this._diploTruce(from, to);
+      case 'sic':     return this._diploSic(from, to, this.state.players.get(cmd.at));
+      case 'accept':  return this._diploAnswer(from, to, true);
+      case 'decline': return this._diploAnswer(from, to, false);
+      case 'break':
+        return breakPact(this.state, from.id, to.id) ? ok() : fail('no truce to break');
+      default:        return fail(`unknown diplomacy '${cmd.kind}'`);
+    }
+  }
+
+  _diploTruce(from, to) {
+    const blocked = pactBlocker(this.state, from, to);
+    if (blocked) return fail(blocked);
+    if (pendingProposal(this.state, from.id, to.id)) return fail('already asked — waiting');
+
+    if (!to.isBot) {
+      openProposal(this.state, from.id, to.id, 'truce');
+      this.state.notify(`🕊 Truce offered to ${nameOf(this.state, to.id)}`, 'info', from.id);
+      return ok();
+    }
+
+    if (!botAcceptsTruce(this.state, to, from)) {
+      // Refusing still burns the cooldown. Without that, a declined offer
+      // could be re-sent every frame until the state drifted into a yes,
+      // which is not negotiation — it is polling.
+      const key = GameState.pactKey(from.id, to.id);
+      this.state.pactCool.set(key, this.state.time + PACT_COOLDOWN_MS);
+      this.state.notify(`✖ ${nameOf(this.state, to.id)} refuses a truce`, 'warn', from.id);
+      this.state.event('diploAnswer', { from: to.id, to: from.id, kind: 'truce', accepted: false });
+      return ok();
+    }
+
+    formPact(this.state, from.id, to.id);
+    this.state.notify(`🕊 ${nameOf(this.state, to.id)} agrees to a truce`, 'info', from.id);
+    return ok();
+  }
+
+  _diploSic(from, to, at) {
+    if (!at?.alive) return fail('no such target');
+    if (at.id === to.id) return fail('they will not attack themselves');
+    if (at.id === from.id) return fail('you cannot ask that');
+
+    if (!to.isBot) {
+      openProposal(this.state, from.id, to.id, 'sic', at.id);
+      this.state.notify(`⚔ Asked ${nameOf(this.state, to.id)} to attack ${nameOf(this.state, at.id)}`, 'info', from.id);
+      return ok();
+    }
+
+    if (!botAcceptsSic(this.state, to, from, at)) {
+      this.state.notify(`✖ ${nameOf(this.state, to.id)} will not take on ${nameOf(this.state, at.id)}`, 'warn', from.id);
+      this.state.event('diploAnswer', { from: to.id, to: from.id, kind: 'sic', accepted: false });
+      return ok();
+    }
+
+    urgeTarget(this.state, to, at.id);
+    this.state.notify(`⚔ ${nameOf(this.state, to.id)} turns on ${nameOf(this.state, at.id)}`, 'info', from.id);
+    this.state.event('diploAnswer', { from: to.id, to: from.id, kind: 'sic', accepted: true });
+    return ok();
+  }
+
+  /**
+   * Answer an offer someone made to you. `to` here is who made it, since from
+   * the answerer's side that is the other party.
+   */
+  _diploAnswer(from, to, accepted) {
+    const pr = closeProposal(this.state, to.id, from.id);
+    if (!pr) return fail('no offer from them');
+
+    if (!accepted) {
+      this.state.notify(`✖ ${nameOf(this.state, from.id)} declines`, 'warn', to.id);
+      this.state.event('diploAnswer', { from: from.id, to: to.id, kind: pr.kind, accepted: false });
+      return ok();
+    }
+
+    if (pr.kind === 'truce') {
+      // Re-checked rather than trusted: fifteen seconds is long enough for a
+      // third truce to have filled the proposer's last slot, or for one of
+      // them to have been eliminated.
+      const blocked = pactBlocker(this.state, to, from);
+      if (blocked) {
+        this.state.notify(`✖ The truce can no longer be made — ${blocked}`, 'warn', to.id);
+        return fail(blocked);
+      }
+      formPact(this.state, from.id, to.id);
+      this.state.notify(`🕊 ${nameOf(this.state, from.id)} agrees to a truce`, 'info', to.id);
+    } else {
+      this.state.notify(`⚔ ${nameOf(this.state, from.id)} agrees to attack ${nameOf(this.state, pr.at)}`, 'info', to.id);
+    }
+    this.state.event('diploAnswer', { from: from.id, to: to.id, kind: pr.kind, accepted: true });
+    return ok();
+  }
+
   _cmdPing(playerId, cmd) {
     this.state.event('ping', {
       ownerId: playerId,
@@ -489,6 +609,7 @@ export class Simulation {
         x: b.position.x, y: b.position.y,
         hp: b.hp, maxHp: b.maxHp, rotation: b.rotation,
       })),
+      pacts: snapshotPacts(s),
     };
   }
 
@@ -528,6 +649,23 @@ export class Simulation {
       groups: this.state.groups.size,
     };
   }
+}
+
+/**
+ * Truces, as flat rows rather than a per-viewer view.
+ *
+ * One snapshot is encoded and broadcast to the whole room, so this cannot be
+ * "my pacts" — every client gets every pact and works out which are its own.
+ * That is also the honest thing: a truce between two other players is public
+ * information the moment their soldiers stop shooting at each other.
+ */
+function snapshotPacts(state) {
+  const out = [];
+  for (const [key, endsAt] of state.pacts) {
+    const [a, b] = key.split('|');
+    out.push({ a, b, msLeft: Math.max(0, endsAt - state.time) });
+  }
+  return out;
 }
 
 function snapshotPlayer(p) {

@@ -113,9 +113,15 @@ export class GameRenderer {
         this._labels.set(player.id, label);
       }
 
-      const text = isMe ? `${player.name ?? 'You'} (you)` : (player.name ?? player.id);
+      // A truce is marked on the map itself, not only in the HUD list. This
+      // is the label you are looking at when you decide whether to commit an
+      // army, so "I cannot attack that one" has to be readable from here.
+      const atPeace = !isMe && state.hasPact?.(state.playerId, player.id);
+      const text = isMe
+        ? `${player.name ?? 'You'} (you)`
+        : `${atPeace ? '🕊 ' : ''}${player.name ?? player.id}`;
       if (label.text !== text) label.text = text;
-      label.style.fill = isMe ? 0x0077cc : 0x334155;
+      label.style.fill = isMe ? 0x0077cc : (atPeace ? 0x16a34a : 0x334155);
 
       // The world is drawn zoomed out, so a label scaled with it would be
       // unreadable. Cancel out the camera zoom to keep a constant size on

@@ -38,6 +38,9 @@ export const INTERP_DELAY_MS = 100;
 /** Discard buffered snapshots older than this. */
 const BUFFER_MS = 1000;
 
+/** Same sorted key the sim uses, so one truce is one entry on both sides. */
+const pactKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
 export class WorldView {
   constructor() {
     this.playerId = 'player';
@@ -57,6 +60,15 @@ export class WorldView {
     this.wildlings = new Map();
     this.mineNodes = new Map();
     this.bosses = new Map();
+
+    /**
+     * Truces currently in force, as `pactKey` → ms remaining.
+     *
+     * Everyone's, not just mine. The server encodes one snapshot for the whole
+     * room so it cannot filter per viewer — and a truce is public anyway, the
+     * moment two armies visibly stop shooting at each other.
+     */
+    this.pacts = new Map();
 
     this.ready = false;
 
@@ -148,6 +160,30 @@ export class WorldView {
     this._syncGroups(a, b, k);
     this._syncSimple(a, b, k);
     this._syncBoss(a, b, k);
+
+    // Rebuilt rather than interpolated: there are at most a handful, and a
+    // half-second-old countdown is not something anyone can perceive.
+    this.pacts.clear();
+    for (const pact of b.snap.pacts ?? []) {
+      this.pacts.set(pactKey(pact.a, pact.b), pact.msLeft);
+    }
+  }
+
+  /** Do these two have a truce? */
+  hasPact(a, b) { return this.pacts.has(pactKey(a, b)); }
+
+  /** Milliseconds left on their truce, or 0. */
+  pactLeft(a, b) { return this.pacts.get(pactKey(a, b)) ?? 0; }
+
+  /** Truces I am a party to. */
+  myPacts() {
+    const out = [];
+    for (const [key, msLeft] of this.pacts) {
+      const [a, b] = key.split('|');
+      if (a === this.playerId) out.push({ with: b, msLeft });
+      else if (b === this.playerId) out.push({ with: a, msLeft });
+    }
+    return out;
   }
 
   _syncPlayers(a, b, k) {
@@ -325,6 +361,10 @@ export class WorldView {
     if (!a || !b || a === b) return false;
     const pa = this.players.get(a), pb = this.players.get(b);
     if (pa && pb && pa.team && pb.team && pa.team === pb.team) return false;
+    // Mirrors GameState.areEnemies. It has to: the hit test and the contextual
+    // tips both ask this, and a client that still called a truced player an
+    // enemy would offer attack orders the simulation then refused.
+    if (this.pacts.size > 0 && this.pacts.has(pactKey(a, b))) return false;
     return true;
   }
 

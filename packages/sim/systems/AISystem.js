@@ -1,3 +1,4 @@
+import { urgedTarget } from './DiplomacySystem.js';
 import { dist2 } from '../utils/helpers.js';
 import {
   BOT_THINK_RATE, SOLDIER_DEFS, GROUP_MAX_SIZE, GARRISON_MAX,
@@ -8,6 +9,7 @@ import {
   BOT_MINE_TARGET, BOT_MINE_SOLO_RADIUS, BOT_MINE_MAX_SHARE, BOSS_DEFENDER_EDGE,
   BASE_DEFENSE_RADIUS, WORLD_SIZE,
   BOT_BAIT_RADIUS, BOT_BAIT_REACH, BOT_BAIT_PARITY, BOT_BAIT_SAFETY, BOT_BAIT_ATTRITION, BOT_BAIT_MIN_HP, BOT_BAIT_DISTANCE,
+  SIC_SCORE_BONUS,
 } from '../constants.js';
 import { attackWithGroup, setDefending, setDefendNode, moveGroup, releaseGarrison } from './GroupSystem.js';
 import { buyMineUpgrade, mineUpgradeCost } from './ProgressionSystem.js';
@@ -624,7 +626,14 @@ export class AISystem {
       // journey is time spent with a thinner defence at home.
       const d = Math.sqrt(dist2(base.position, other.base.position)) || 1;
       const hpFrac = other.base.hp / other.base.maxHp;
-      const score = (force / required) * 2 - hpFrac - (d / 2000);
+      let score = (force / required) * 2 - hpFrac - (d / 2000);
+
+      // Somebody asked this bot to go after that one, and it agreed. A bonus
+      // rather than an override: the bot still will not commit to a fight the
+      // force budget above says it loses, so an honoured request bends its
+      // priorities without turning it into a puppet that marches to its death
+      // because a stranger pointed.
+      if (urgedTarget(state, player) === other.id) score += SIC_SCORE_BONUS;
 
       if (score > bestScore) { bestScore = score; best = other; }
     }
