@@ -20,6 +20,7 @@ export type UnitType   = 'grunt' | 'sentinel' | 'saboteur' | 'vanguard';
 export type TurretKind = 'gun' | 'missile';
 export type SkillStat  = 'atk' | 'def' | 'spd';
 export type SpecChoice = 'bastion' | 'warmonger' | 'prospector';
+export type UpgradeKind = 'mine' | 'barracks' | 'fortify';
 export type PingKind   = 'attack' | 'defend' | 'help' | 'retreat';
 
 /** Entity ids are plain numbers (see packages/sim/IdAllocator.js). */
@@ -28,7 +29,9 @@ export type EntityId = number;
 export type Command =
   | { t: 'queue';      unit: UnitType; n: 1 | -1 }
   | { t: 'turret';     kind: TurretKind }
-  | { t: 'mine' }
+  | { t: 'mine' }                                      // legacy alias for upgrade:mine
+  | { t: 'upgrade';    kind: UpgradeKind }
+  | { t: 'rally';      x?: number; y?: number; clear?: boolean }
   | { t: 'skill';      stat: SkillStat }
   | { t: 'spec';       choice: SpecChoice }
   | { t: 'release' }
@@ -48,6 +51,7 @@ export type CommandType = Command['t'];
 
 const UNITS   = new Set<string>(['grunt', 'sentinel', 'saboteur', 'vanguard']);
 const TURRETS = new Set<string>(['gun', 'missile']);
+const UPGRADE_KINDS = new Set<string>(['mine', 'barracks', 'fortify']);
 const STATS   = new Set<string>(['atk', 'def', 'spd']);
 const SPECS   = new Set<string>(['bastion', 'warmonger', 'prospector']);
 const PINGS   = new Set<string>(['attack', 'defend', 'help', 'retreat']);
@@ -91,6 +95,17 @@ export function validateCommand(raw: unknown): Command | null {
       return { t: 'turret', kind: c.kind as TurretKind };
 
     case 'mine':    return { t: 'mine' };
+
+    // The kind is checked here rather than trusted: an unknown one would
+    // otherwise reach buyUpgrade, miss the table, and return false silently.
+    case 'upgrade':
+      if (typeof c.kind !== 'string' || !UPGRADE_KINDS.has(c.kind)) return null;
+      return { t: 'upgrade', kind: c.kind as UpgradeKind };
+
+    case 'rally':
+      if (c.clear === true) return { t: 'rally', clear: true };
+      if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return null;
+      return { t: 'rally', x: c.x as number, y: c.y as number };
     case 'release': return { t: 'release' };
     case 'balance': return { t: 'balance' };
 

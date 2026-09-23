@@ -7,7 +7,7 @@ import { AISystem } from './systems/AISystem.js';
 import { CenterSystem } from './systems/CenterSystem.js';
 import { MiningSystem } from './systems/MiningSystem.js';
 import { BossSystem } from './systems/BossSystem.js';
-import { ProgressionSystem, buyMineUpgrade } from './systems/ProgressionSystem.js';
+import { ProgressionSystem, buyUpgrade } from './systems/ProgressionSystem.js';
 import { dist2 } from './utils/helpers.js';
 import {
   SOLDIER_DEFS, TURRET_DEFS, MAX_TURRETS_PER_BASE, WORLD_SIZE,
@@ -273,7 +273,9 @@ export class Simulation {
     switch (cmd.t) {
       case 'queue':      return this._cmdQueue(base, cmd);
       case 'turret':     return this._cmdTurret(base, cmd);
-      case 'mine':       return buyMineUpgrade(this.state, base) ? ok() : fail('cannot afford or maxed');
+      case 'mine':       return buyUpgrade(this.state, base, 'mine') ? ok() : fail('cannot afford or maxed');
+      case 'upgrade':    return buyUpgrade(this.state, base, cmd.kind) ? ok() : fail('cannot afford or maxed');
+      case 'rally':      return this._cmdRally(base, cmd);
       case 'skill':      return this._cmdSkill(player, base, cmd);
       case 'spec':       return this._cmdSpec(player, base, cmd);
       case 'release':    return releaseGarrison(this.state, base) ? ok() : fail('garrison empty');
@@ -288,6 +290,24 @@ export class Simulation {
       case 'ping':       return this._cmdPing(playerId, cmd);
       default:           return fail(`unknown command '${cmd.t}'`);
     }
+  }
+
+
+  /**
+   * Set or clear this base's rally point.
+   *
+   * Clamped to the map like `move` is: an out-of-bounds flag would send every
+   * new squad marching at a wall of nothing for the rest of the match.
+   */
+  _cmdRally(base, cmd) {
+    if (cmd.clear) {
+      base.rallyX = null;
+      base.rallyY = null;
+      return ok();
+    }
+    base.rallyX = clampToMap(cmd.x);
+    base.rallyY = clampToMap(cmd.y);
+    return ok();
   }
 
   _cmdQueue(base, cmd) {

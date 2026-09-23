@@ -4,6 +4,7 @@ import {
   SQUAD_BATCH, garrisonMode,
 } from '../constants.js';
 import { addSoldierToNearestGroup, releaseBatch } from './GroupSystem.js';
+import { buildSpeedMult } from './ProgressionSystem.js';
 
 /**
  * ProductionSystem
@@ -32,7 +33,10 @@ export class ProductionSystem {
     const def  = SOLDIER_DEFS[head.type];
     if (!def || !base.unlocked.has(head.type)) { q.shift(); return; }
 
-    const speedMul = base.specialization === 'warmonger' ? 0.7 : 1;
+    // Warmonger is the one-off specialization; Barracks is the repeatable
+    // upgrade. They multiply rather than override, so a Warmonger who also
+    // invests in Barracks is faster still.
+    const speedMul = (base.specialization === 'warmonger' ? 0.7 : 1) * buildSpeedMult(base);
     base.soldierBuildTimer += dtMs;
     if (base.soldierBuildTimer < def.spawnMs * speedMul) return;
 

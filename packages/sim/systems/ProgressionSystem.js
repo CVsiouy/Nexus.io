@@ -2,6 +2,9 @@ import {
   LEVELS, SKILL_PTS_PER_LEVEL,
   GOLD_PER_SEC, GOLD_PER_LEVEL, XP_PER_SEC,
   MINE_UPGRADE_BASE_COST, MINE_UPGRADE_GROWTH, MINE_BONUS_STEP, MAX_MINE_LEVEL,
+  BARRACKS_BASE_COST, BARRACKS_GROWTH, BARRACKS_STEP, MAX_BARRACKS_LEVEL,
+  FORTIFY_BASE_COST, FORTIFY_GROWTH, FORTIFY_HP_STEP,
+  FORTIFY_ATK_STEP, FORTIFY_DEF_STEP, MAX_FORTIFY_LEVEL,
   BASE_HP_REGEN_DELAY, BASE_HP_REGEN_RATE,
 } from '../constants.js';
 import { randPick } from '../utils/helpers.js';
@@ -26,20 +29,92 @@ export function goldRate(base) {
   return (GOLD_PER_SEC + level * GOLD_PER_LEVEL + mining + bossOwn) * mult;
 }
 
+/**
+ * The three repeatable gold upgrades, as one table.
+ *
+ * Each names the counter it raises, its cap, its cost curve and what buying one
+ * does. Adding a fourth branch means adding a row, not another pair of
+ * near-identical buy/cost functions — which is what the mine upgrade was on its
+ * own before the other two existed.
+ */
+export const UPGRADES = {
+  mine: {
+    level: 'mineLevel', max: MAX_MINE_LEVEL,
+    baseCost: MINE_UPGRADE_BASE_COST, growth: MINE_UPGRADE_GROWTH,
+    apply: (base) => { base.miningBonus = (base.miningBonus ?? 0) + MINE_BONUS_STEP; },
+  },
+  barracks: {
+    level: 'barracksLevel', max: MAX_BARRACKS_LEVEL,
+    baseCost: BARRACKS_BASE_COST, growth: BARRACKS_GROWTH,
+    apply: () => {},          // read straight off the level — see buildSpeedMult
+  },
+  fortify: {
+    level: 'fortifyLevel', max: MAX_FORTIFY_LEVEL,
+    baseCost: FORTIFY_BASE_COST, growth: FORTIFY_GROWTH,
+    // HP is granted at purchase rather than derived, so buying it HEALS you by
+    // the amount added. Deriving maxHp from the level instead would raise the
+    // ceiling without raising current HP, and a base at 40% would stay at 40%
+    // of a bigger number — buying protection mid-siege would feel like nothing
+    // happened.
+    apply: (base) => { base.maxHp += FORTIFY_HP_STEP; base.hp += FORTIFY_HP_STEP; },
+  },
+};
+
+/** Gold cost of the next upgrade of this kind (null if maxed or unknown). */
+export function upgradeCost(base, kind) {
+  const u = UPGRADES[kind];
+  if (!u) return null;
+  const lvl = base[u.level] ?? 0;
+  if (lvl >= u.max) return null;
+  return Math.round(u.baseCost * Math.pow(u.growth, lvl));
+}
+
+/** Buy one upgrade if affordable and not maxed. Returns true on success. */
+export function buyUpgrade(state, base, kind) {
+  const u = UPGRADES[kind];
+  if (!u) return false;
+  const cost = upgradeCost(base, kind);
+  if (cost == null || base.gold < cost) return false;
+  base.gold -= cost;
+  base[u.level] = (base[u.level] ?? 0) + 1;
+  u.apply(base);
+  return true;
+}
+
+/**
+ * How much faster this base builds soldiers, as a multiplier on spawnMs.
+ *
+ * Derived from the level rather than stored, so it cannot drift out of step
+ * with the counter the HUD shows.
+ */
+export function buildSpeedMult(base) {
+  return Math.pow(1 - BARRACKS_STEP, base?.barracksLevel ?? 0);
+}
+
+/**
+ * The defender's edge this base has PAID for: [attack multiplier, damage-taken
+ * multiplier].
+ *
+ * Only ever applied to a soldier standing near its own base — see
+ * CombatSystem._dealDamage. A blanket version of this existed once, given free
+ * to everyone, and it made attacking pointless enough that matches stopped
+ * resolving. Bought, capped, and local, it does the opposite job: it gives a
+ * player who is behind on soldiers something to spend gold on other than more
+ * soldiers.
+ */
+export function fortifyEdge(base) {
+  const lvl = base?.fortifyLevel ?? 0;
+  return [1 + lvl * FORTIFY_ATK_STEP, 1 - lvl * FORTIFY_DEF_STEP];
+}
+
 /** Gold cost of the next mining upgrade (null if maxed). */
 export function mineUpgradeCost(base) {
-  if (base.mineLevel >= MAX_MINE_LEVEL) return null;
-  return Math.round(MINE_UPGRADE_BASE_COST * Math.pow(MINE_UPGRADE_GROWTH, base.mineLevel));
+  return upgradeCost(base, 'mine');
 }
 
 /** Buy one mining upgrade if affordable & not maxed. Returns true on success. */
 export function buyMineUpgrade(state, base) {
-  const cost = mineUpgradeCost(base);
-  if (cost == null || base.gold < cost) return false;
-  base.gold       -= cost;
-  base.mineLevel  += 1;
-  base.miningBonus += MINE_BONUS_STEP;
-  return true;
+  return buyUpgrade(state, base, 'mine');
 }
 
 /**

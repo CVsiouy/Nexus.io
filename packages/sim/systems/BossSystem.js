@@ -1,6 +1,6 @@
 import { Boss, Soldier, Group } from '../entities.js';
 import {
-  WORLD_SIZE, BOSS_COUNT, BOSS_FIRST_MS, BOSS_STAGGER_MS, BOSS_SPREAD,
+  WORLD_SIZE, BOSS_COUNT, BOSS_FIRST_MS, BOSS_STAGGER_MS, BOSS_SPREAD, BOSS_WARN_MS,
   BOSS_SQUAD_SIZE, BOSS_SQUAD_INTERVAL_MS, BOSS_MAX_SQUADS,
   BOSS_SOLDIER_HP_MULT, BOSS_SOLDIER_DMG_MULT,
 } from '../constants.js';
@@ -39,7 +39,30 @@ export class BossSystem {
   }
 
   /** Bosses appear on a fixed schedule, not on a repeating timer. */
+  /**
+   * Announce a boss BEFORE it exists, then spawn it.
+   *
+   * Bosses used to appear in silence. The centre of the map holds the most
+   * valuable objective in the game and nobody converged on it, because the
+   * first anyone knew was a gold diamond already surrounded by guards.
+   *
+   * The warning carries the exact position, so the fight has a place and a
+   * clock before it has a boss — which is the whole point: everyone learns at
+   * the same moment and decides whether to be there.
+   */
   _spawnOnSchedule(state) {
+    // Warnings first, and tracked by their own counter. Sharing bossesSpawned
+    // would mean a warning could never fire for a boss that has not spawned,
+    // which is precisely when it needs to.
+    state.bossWarned ??= 0;
+    for (let i = state.bossWarned; i < BOSS_COUNT; i++) {
+      const due = BOSS_FIRST_MS + i * BOSS_STAGGER_MS;
+      if (state.time < due - BOSS_WARN_MS) break;   // ordered, so stop at the first
+      const { x, y } = this._placeOf(i);
+      state.event('bossIncoming', { index: i, x, y, inMs: Math.max(0, due - state.time) });
+      state.bossWarned = i + 1;
+    }
+
     for (let i = 0; i < BOSS_COUNT; i++) {
       if (state.bossesSpawned > i) continue;
       const due = BOSS_FIRST_MS + i * BOSS_STAGGER_MS;
@@ -50,13 +73,25 @@ export class BossSystem {
     }
   }
 
+  /**
+   * Where boss `index` will appear.
+   *
+   * Split out so the warning and the spawn cannot disagree — an arrow pointing
+   * somewhere the boss then fails to appear is worse than no arrow.
+   */
+  _placeOf(index) {
+    const c = WORLD_SIZE / 2;
+    const angle = (index / Math.max(1, BOSS_COUNT)) * Math.PI * 2 - Math.PI / 2;
+    return {
+      x: BOSS_COUNT === 1 ? c : c + Math.cos(angle) * BOSS_SPREAD,
+      y: BOSS_COUNT === 1 ? c : c + Math.sin(angle) * BOSS_SPREAD,
+    };
+  }
+
   _spawn(state, index) {
     // Spread them around the exact centre so two bosses do not overlap, while
     // both still sit in the contested middle of the map.
-    const c = WORLD_SIZE / 2;
-    const angle = (index / Math.max(1, BOSS_COUNT)) * Math.PI * 2 - Math.PI / 2;
-    const x = BOSS_COUNT === 1 ? c : c + Math.cos(angle) * BOSS_SPREAD;
-    const y = BOSS_COUNT === 1 ? c : c + Math.sin(angle) * BOSS_SPREAD;
+    const { x, y } = this._placeOf(index);
 
     const boss = new Boss(state.newId(), x, y, index);
 

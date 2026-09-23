@@ -9,7 +9,7 @@ import {
   BOSS_DEFENDER_ATK_MULT, BOSS_DEFENDER_DMG_TAKEN,
 } from '../constants.js';
 import { isStructureTarget, targetRadius } from './GroupSystem.js';
-import { goldRate } from './ProgressionSystem.js';
+import { goldRate, fortifyEdge } from './ProgressionSystem.js';
 
 const STRIKE_CD = 500; // ms baseline between strikes (2/sec)
 
@@ -37,6 +37,27 @@ function forfeitProtection(player) {
  * • Boss swipes nearby soldiers.
  * • Cleans up the dead; on a base kill, credits the attacker (claim the mine).
  */
+
+/**
+ * Is this soldier standing at its OWN mother base?
+ *
+ * The gate on Fortify. Position rather than stance on purpose: a squad ordered
+ * to "defend" can be told to defend a mining node on the far side of the map,
+ * and a bought defensive bonus that travelled with it would be an attack bonus
+ * wearing a disguise.
+ */
+function atHomeBase(state, soldier) {
+  // Not every caller passes a full soldier. _dealDamage is reachable with a
+  // lightweight attacker stub that carries an owner and a damage figure and
+  // nothing else, so a position is something to check for, not assume.
+  if (!soldier?.position) return false;
+  const base = state.players.get(soldier.ownerId)?.base;
+  if (!base?.position) return false;
+  const dx = soldier.position.x - base.position.x;
+  const dy = soldier.position.y - base.position.y;
+  return dx * dx + dy * dy <= BASE_DEFENSE_RADIUS * BASE_DEFENSE_RADIUS;
+}
+
 export class CombatSystem {
   update(state, dt, dtMs) {
     const now = state.time;
@@ -290,16 +311,26 @@ export class CombatSystem {
     if (player?.base.specialization === 'warmonger') dmg *= 1.25;
     dmg *= 1 + (player?.buffs?.atk ?? 0) * 0.10;
 
-    // DEFENDER'S ADVANTAGE (stance-based): a soldier in a DEFENDING squad hits
-    // harder; a soldier being hit while in a DEFENDING squad takes less.
+    // DEFENDER'S ADVANTAGE — bought, and only at home.
     //
-    // For players both multipliers are now 1.0 — see constants.js. Only the
-    // boss still gets an edge, so that removing the player-side advantage did
-    // not quietly make bosses easier to kill.
+    // For players these multipliers are 1.0 by default. A blanket edge used to
+    // be given to every defending squad everywhere for free, and it made
+    // attacking an equal force pointless: the stable play was to sit still and
+    // matches stopped resolving.
+    //
+    // FORTIFY reintroduces it as something you pay for. It applies only while
+    // the soldier stands within BASE_DEFENSE_RADIUS of its OWN base, so it
+    // defends a home rather than following an army around the map, and it is
+    // capped. A player who spends everything on economy fights exactly as they
+    // do today.
+    //
+    // The boss keeps its own untouched edge, so removing the player-side
+    // advantage never quietly made bosses easier.
     const ag = state.groups.get(attacker.groupId);
     if (ag && ag.status === 'defending') {
       dmg *= attacker.ownerId === 'boss' ? BOSS_DEFENDER_ATK_MULT : DEFENDER_ATK_MULT;
     }
+    if (atHomeBase(state, attacker)) dmg *= fortifyEdge(player?.base)[0];
 
     const targetIsBase = state.bases.has(target.id);
     if (siege) dmg *= STRUCTURE_DMG_MULT;                          // siege bonus vs structures
@@ -313,6 +344,8 @@ export class CombatSystem {
       if (tg && tg.status === 'defending') {
         dmg *= target.ownerId === 'boss' ? BOSS_DEFENDER_DMG_TAKEN : DEFENDER_DMG_TAKEN;
       }
+      // …and the Fortify they paid for, again only at their own base.
+      if (atHomeBase(state, target)) dmg *= fortifyEdge(tp?.base)[1];
     }
 
     const before = target.hp;

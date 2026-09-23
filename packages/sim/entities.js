@@ -20,6 +20,13 @@ export class Base {
     this.gold            = STARTING_GOLD; // spendable gold (shared pool: turrets + soldiers)
     this.goldMult        = 1;             // mining multiplier (raised by the Prospector spec)
     this.mineLevel       = 0;             // purchased mining upgrades
+    this.barracksLevel   = 0;             // purchased production-speed upgrades
+    this.fortifyLevel    = 0;             // purchased defensive upgrades
+
+    // Rally point: where new squads march instead of massing at the base.
+    // null means "stay home", which is the behaviour without one.
+    this.rallyX          = null;
+    this.rallyY          = null;
     this.miningBonus     = 0;             // +gold/sec from those upgrades
     // How many rival mother bases this base has destroyed. Purely a record —
     // it grants no ongoing benefit. (It replaced `conquestGoldBonus`, which

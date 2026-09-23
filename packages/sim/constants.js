@@ -42,6 +42,11 @@ export const BOSS_COUNT        = 2;                 // start with two
 export const BOSS_FIRST_MS     = 3.5 * 60 * 1000;   // first appears at 3m30
 export const BOSS_STAGGER_MS   = 4 * 60 * 1000;     // the second, this much later
 export const BOSS_SPREAD       = 260;               // how far each sits from map centre
+// How long before a boss appears that everyone is told where it will be.
+// Bosses used to arrive in silence, so nobody converged on the most valuable
+// objective in the game: the first you knew was a boss already ringed by
+// guards. A warning turns it into an event with a place and a clock.
+export const BOSS_WARN_MS      = 30000;
 
 /**
  * Its garrison: purely defensive, but individually tougher than anything a
@@ -164,6 +169,41 @@ export const MINE_UPGRADE_BASE_COST = 120;  // cost of the first upgrade
 export const MINE_UPGRADE_GROWTH    = 1.7;  // cost multiplier per level (steeper → diminishing)
 export const MINE_BONUS_STEP        = 0.7;  // +gold/sec per upgrade (flattened)
 export const MAX_MINE_LEVEL         = 10;
+
+/*
+ * ─── Branching base upgrades ─────────────────────────────────────────────────
+ *
+ * Three repeatable purchases competing for the same gold, so spending is a
+ * decision rather than a queue. The mine was the only one of these for a long
+ * time; the other two exist because a match had no answer to "I am behind on
+ * soldiers" except "build more soldiers".
+ *
+ *   MINE      more gold per second        — compounding, slow, safe
+ *   BARRACKS  soldiers build faster       — tempo: turns gold into bodies sooner
+ *   FORTIFY   tougher at home             — the only thing that rewards defending
+ *
+ * All three share the mine's geometric cost curve, so the tenth of anything
+ * costs far more than the first and nobody maxes everything.
+ *
+ * FORTIFY IS THE COUNTERPLAY. Combat is otherwise pure arithmetic: whoever
+ * brings more soldiers wins, and the only variable is how many you built. The
+ * defender's edge used to be a blanket 1.34x that every player had for free,
+ * which made attacking pointless and stalled matches. Here it has to be bought,
+ * it only applies at your OWN base, and it is capped — so a player who spent
+ * everything on economy defends exactly as well as they do today, and the edge
+ * belongs to whoever paid for it.
+ */
+export const BARRACKS_BASE_COST  = 140;
+export const BARRACKS_GROWTH     = 1.7;
+export const BARRACKS_STEP       = 0.07;  // build time x(1 - step) per level
+export const MAX_BARRACKS_LEVEL  = 8;     // ~44% faster at the cap
+
+export const FORTIFY_BASE_COST   = 160;
+export const FORTIFY_GROWTH      = 1.7;
+export const FORTIFY_HP_STEP     = 900;   // +max base HP per level
+export const FORTIFY_ATK_STEP    = 0.04;  // defender hits this much harder, per level
+export const FORTIFY_DEF_STEP    = 0.03;  // …and takes this much less, per level
+export const MAX_FORTIFY_LEVEL   = 6;     // caps at +24% damage / -18% taken
 
 // ─── Conquest reward (destroy a rival mother base) ─────────────────────────────
 //
