@@ -6,8 +6,22 @@
  * Bumped whenever the message shapes change incompatibly. A client with an old
  * version is refused at the door with a clear reason, instead of connecting and
  * then misbehaving in confusing ways ten seconds later.
+ *
+ * v2 — 23 September 2026, with diplomacy. The snapshot's player block lost the
+ * two u16s that carried the rally point, and gained a pacts block at the end.
+ *
+ * Both of those are silent, total breaks rather than degraded ones, and that
+ * was measured rather than assumed: encoding with one version and decoding
+ * with the other throws "Offset is outside the bounds of the DataView" in BOTH
+ * directions, on every snapshot, ten times a second. Removing four bytes from
+ * the middle of a positional format misaligns every byte after them.
+ *
+ * Left at 1, nothing would have caught that. The two sides would have shaken
+ * hands, agreed they were compatible, and then broken — which is precisely the
+ * failure this constant exists to prevent, and it nearly shipped that way
+ * because the wire change and this number live in different files.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Simulation rate. 50ms per step = 20 steps per second. */
 export const TICK_MS = 50;
