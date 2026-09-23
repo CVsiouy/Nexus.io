@@ -80,7 +80,6 @@ export class GameRenderer {
     this._drawSoldiers(state);
     this._drawProjectiles(state);
     this._drawGroupMarkers(state);
-    this._drawRally(state);
     this._drawPings();
     this._updateParticles();
     this._drawNames(state, camera);
@@ -136,39 +135,10 @@ export class GameRenderer {
    * over about two seconds, which is long enough to notice and short enough
    * that a spammer can't clutter the map permanently.
    */
-  /**
-   * Your rally point: a flag, and a faint line back to the base it belongs to.
-   *
-   * Only ever YOUR OWN. Drawing everyone's would hand you each opponent's
-   * intended muster point, which is information the game does not otherwise
-   * give you and would be worth more than most of what it does.
-   */
-  _drawRally(state) {
-    const me = state.players.get(state.playerId);
-    const base = me?.base;
-    if (!me?.alive || base?.rallyX == null || base?.rallyY == null) return;
-
-    const g = this._fx;
-    const x = base.rallyX, y = base.rallyY;
-
-    // The line home. Dashed would be nicer; a faint solid line costs one draw
-    // call and reads the same at play zoom.
-    g.lineStyle(2, 0x16a34a, 0.28);
-    g.moveTo(base.position.x, base.position.y);
-    g.lineTo(x, y);
-    g.lineStyle(0);
-
-    // Pole, pennant, and a ring on the ground so it is findable against grid.
-    g.lineStyle(2, 0x16a34a, 0.5);
-    g.drawCircle(x, y, 16);
-    g.lineStyle(3, 0x14532d, 1);
-    g.moveTo(x, y);
-    g.lineTo(x, y - 30);
-    g.lineStyle(0);
-    g.beginFill(0x16a34a, 1);
-    g.drawPolygon([x, y - 30, x + 20, y - 24, x, y - 18]);
-    g.endFill();
-  }
+  // NOTE: `_drawRally()` drew the player's own rally flag here — a pennant,
+  // a ground ring and a faint line home — from a4dbfb6 until the diplomacy
+  // pass. Only ever your own, so it never leaked an opponent's muster point.
+  // Removed with the feature.
 
   _drawPings() {
     const g = this._fx;

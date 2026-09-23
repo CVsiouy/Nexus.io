@@ -191,8 +191,6 @@ export class WorldView {
       vb.mineLevel = nb.mineLevel;
       vb.barracksLevel = nb.barracksLevel;
       vb.fortifyLevel = nb.fortifyLevel;
-      vb.rallyX = nb.rallyX;
-      vb.rallyY = nb.rallyY;
       vb.miningBonus = nb.miningBonus;
       vb.goldMult = nb.goldMult;
       vb.garrison = nb.garrison;

@@ -323,14 +323,13 @@ export function releaseBatch(state, base) {
   g.formed = true;
   if (!home) state.groups.set(g.id, g);
 
-  // A rally point sends the batch out; without one it defends home, which is
-  // what every batch did before rally points existed.
+  // A fresh batch holds the base; a reinforced one keeps whatever orders the
+  // squad it joined already had.
   //
-  // Applied to a reinforced squad too, not just a new one: if you have moved
-  // the flag, the squad the reinforcements joined should be going there as
-  // well, or half your army sits at home waiting for the other half.
-  if (base.rallyX != null && base.rallyY != null) moveGroup(g, base.rallyX, base.rallyY);
-  else if (!home) setDefending(g, base);
+  // NOTE: between a4dbfb6 and the diplomacy pass this branched on a rally
+  // point (`base.rallyX`), sending the batch to a flag the player planted.
+  // Rally was removed as unused, and this is the behaviour it wrapped.
+  if (!home) setDefending(g, base);
 
   return g;
 }

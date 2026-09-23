@@ -31,7 +31,6 @@ export type Command =
   | { t: 'turret';     kind: TurretKind }
   | { t: 'mine' }                                      // legacy alias for upgrade:mine
   | { t: 'upgrade';    kind: UpgradeKind }
-  | { t: 'rally';      x?: number; y?: number; clear?: boolean }
   | { t: 'skill';      stat: SkillStat }
   | { t: 'spec';       choice: SpecChoice }
   | { t: 'release' }
@@ -101,11 +100,6 @@ export function validateCommand(raw: unknown): Command | null {
     case 'upgrade':
       if (typeof c.kind !== 'string' || !UPGRADE_KINDS.has(c.kind)) return null;
       return { t: 'upgrade', kind: c.kind as UpgradeKind };
-
-    case 'rally':
-      if (c.clear === true) return { t: 'rally', clear: true };
-      if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return null;
-      return { t: 'rally', x: c.x as number, y: c.y as number };
     case 'release': return { t: 'release' };
     case 'balance': return { t: 'balance' };
 

@@ -13,7 +13,7 @@ const quiet = { error: () => {}, warn: () => {}, log: () => {} };
 const seat = (sim, id = 'p0') => sim.state.players.get(id);
 
 /*
- * Three repeatable upgrades competing for one pool of gold, plus rally points
+ * Three repeatable upgrades competing for one pool of gold, plus batch release
  * and the boss warning.
  *
  * FORTIFY is the one that carries weight beyond its own numbers: it is the only
@@ -84,16 +84,16 @@ test('fortify only helps at your own base, and only if you bought it', () => {
   assert.ok(def1 < 1, 'fortify should lower damage taken at home');
 });
 
-test('a rally point sends new batches out instead of massing at home', () => {
+// NOTE: a test named "a rally point sends new batches out instead of massing
+// at home" stood here from a4dbfb6 until the diplomacy pass. It planted a
+// flag, waited for a batch, and asserted the squad left home. Rally points
+// were removed as unused; what replaces it is the inverse check — that a new
+// batch now always guards home, and that the command is gone for good.
+test('a new batch guards home, and rally is no longer a command', () => {
   const sim = new Simulation({ mode: 'ffa', logger: quiet });
   const me = seat(sim);
   me.isBot = false;
   me.base.gold = 1e6;
-
-  // Somewhere clearly away from home, on the map.
-  const rx = me.base.position.x + 400;
-  const ry = me.base.position.y;
-  assert.ok(sim.applyCommand('p0', { t: 'rally', x: rx, y: ry }).ok);
 
   sim.applyCommand('p0', { t: 'queue', unit: 'grunt', n: 1 });
   const mine = () => [...sim.state.groups.values()].filter(g => g.ownerId === 'p0');
@@ -102,11 +102,13 @@ test('a rally point sends new batches out instead of massing at home', () => {
   const g = mine()[0];
   assert.ok(g, 'a batch should have come out');
   assert.equal(g.memberIds.length, SQUAD_BATCH);
-  assert.notEqual(g.status, 'defending', 'a rallied squad should be on the move, not guarding home');
+  assert.equal(g.status, 'defending', 'a fresh batch holds the base');
 
-  // …and clearing it puts them back on home duty.
-  assert.ok(sim.applyCommand('p0', { t: 'rally', clear: true }).ok);
-  assert.equal(me.base.rallyX, null);
+  // The sim must not quietly still honour the old command: a stale client
+  // sending it should be rejected, not silently succeed.
+  const res = sim.applyCommand('p0', { t: 'rally', x: 100, y: 100 });
+  assert.equal(res.ok, false, 'rally is no longer a command the sim accepts');
+  assert.equal(me.base.rallyX, undefined, 'and it leaves no field behind');
 });
 
 test('a boss is announced before it exists, at the place it will appear', () => {

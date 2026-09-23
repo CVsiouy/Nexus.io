@@ -165,10 +165,10 @@ export function encodeSnapshot(snap: any, keyframe = false): ArrayBuffer {
     w.u8(b.mineLevel);
     w.u8(b.barracksLevel ?? 0);
     w.u8(b.fortifyLevel ?? 0);
-    // Rally point. 0 is the sentinel for "none": the map starts at 1 and a
-    // rally on the exact top-left corner is not a case worth a whole flag byte.
-    w.u16(b.rallyX == null ? 0 : Math.round(b.rallyX));
-    w.u16(b.rallyY == null ? 0 : Math.round(b.rallyY));
+    // NOTE: two u16s for the rally point sat here from a4dbfb6 until the
+    // diplomacy pass, with 0 as the "no flag" sentinel. Removing them is a
+    // wire change, safe only because that build never shipped: client and
+    // server must always be deployed from the same commit.
     w.u8(p.buffs.atk); w.u8(p.buffs.def); w.u8(p.buffs.spd);
     // lastAttackedAt drives the "base under attack" blink; only its recency
     // matters, so send how long ago in tenths of a second, capped.
@@ -330,9 +330,6 @@ export function decodeSnapshot(buffer: ArrayBuffer | Uint8Array, prev?: any): an
     const mineLevel = r.u8();
     const barracksLevel = r.u8();
     const fortifyLevel = r.u8();
-    const rx = r.u16(), ry = r.u16();
-    const rallyX = rx === 0 ? null : rx;
-    const rallyY = ry === 0 ? null : ry;
     const buffs = { atk: r.u8(), def: r.u8(), spd: r.u8() };
     const sinceHit = r.u16() * 10;
 
@@ -385,7 +382,7 @@ export function decodeSnapshot(buffer: ArrayBuffer | Uint8Array, prev?: any): an
         id: baseId, x: baseX, y: baseY,
         hp, maxHp, level, gold, xpEarned,
         rotation: 0,          // cosmetic; the client animates this itself
-        mineLevel, barracksLevel, fortifyLevel, rallyX, rallyY,
+        mineLevel, barracksLevel, fortifyLevel,
         miningBonus, bossBonus, goldMult,
         garrison, skillPoints,
         specialization: SPECS[(flags >> 3) & 3] ?? null,

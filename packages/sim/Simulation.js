@@ -275,7 +275,6 @@ export class Simulation {
       case 'turret':     return this._cmdTurret(base, cmd);
       case 'mine':       return buyUpgrade(this.state, base, 'mine') ? ok() : fail('cannot afford or maxed');
       case 'upgrade':    return buyUpgrade(this.state, base, cmd.kind) ? ok() : fail('cannot afford or maxed');
-      case 'rally':      return this._cmdRally(base, cmd);
       case 'skill':      return this._cmdSkill(player, base, cmd);
       case 'spec':       return this._cmdSpec(player, base, cmd);
       case 'release':    return releaseGarrison(this.state, base) ? ok() : fail('garrison empty');
@@ -293,22 +292,11 @@ export class Simulation {
   }
 
 
-  /**
-   * Set or clear this base's rally point.
-   *
-   * Clamped to the map like `move` is: an out-of-bounds flag would send every
-   * new squad marching at a wall of nothing for the rest of the match.
-   */
-  _cmdRally(base, cmd) {
-    if (cmd.clear) {
-      base.rallyX = null;
-      base.rallyY = null;
-      return ok();
-    }
-    base.rallyX = clampToMap(cmd.x);
-    base.rallyY = clampToMap(cmd.y);
-    return ok();
-  }
+  // NOTE: `_cmdRally` stood here from a4dbfb6 ("Sim: branching upgrades,
+  // rally points, boss warning") until the diplomacy pass. It set or cleared
+  // `base.rallyX/Y`, clamped to the map, and `releaseBatch` sent new squads
+  // there. Removed: batches already leave the base on their own, so the flag
+  // added a control without adding a decision.
 
   _cmdQueue(base, cmd) {
     const def = SOLDIER_DEFS[cmd.unit];
@@ -554,7 +542,6 @@ function snapshotPlayer(p) {
       xpEarned: b.xpEarned, rotation: b.rotation,
       mineLevel: b.mineLevel, miningBonus: b.miningBonus,
       barracksLevel: b.barracksLevel, fortifyLevel: b.fortifyLevel,
-      rallyX: b.rallyX, rallyY: b.rallyY,
       bossBonus: b.bossBonus, goldMult: b.goldMult,
       garrison: b.garrison, skillPoints: b.skillPoints,
       specialization: b.specialization, spawnProtected: b.spawnProtected,

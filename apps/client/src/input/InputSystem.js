@@ -395,20 +395,6 @@ export class InputSystem {
     const w = this._world;
     const wp = this._screenToWorld(sx, sy);
 
-    // Rally mode swallows the tap before anything else looks at it.
-    //
-    // First, so that planting a flag never doubles as an order: without this,
-    // arming rally and tapping an enemy would both set the rally point AND
-    // commit every selected squad to an attack, which is not something a
-    // player could have meant by one tap.
-    if (this._rallyArm) {
-      this._rallyArm = false;
-      const clamp = (v) => Math.max(0, Math.min(WORLD_SIZE, v));
-      this.onRallyPlaced?.(clamp(wp.x), clamp(wp.y));
-      this._markOrder(wp.x, wp.y, 'move');
-      return;
-    }
-
     const cfg = touch ? TOUCH_CONFIG : MOUSE_CONFIG;
 
     // One resolution step for every kind of target, so the "what did they mean"
@@ -481,15 +467,10 @@ export class InputSystem {
   // ── Actions the HUD buttons also trigger ───────────────────────────────────
   doDefend()  { const ids = this._sel.ids; if (ids.length) this._send({ t: 'defend', g: ids }); }
 
-  /**
-   * Arm or disarm rally placement. The next map tap plants the flag.
-   *
-   * Lives here rather than in Game because this class already owns "what does a
-   * tap mean right now" — putting a second answer to that question anywhere
-   * else is how you end up with a tap that does two things.
-   */
-  setRallyArmed(on) { this._rallyArm = !!on; }
-  get rallyArmed()  { return !!this._rallyArm; }
+  // NOTE: `setRallyArmed()` / `rallyArmed` lived here from a4dbfb6 until the
+  // diplomacy pass. Arming made the next map tap plant a rally flag, and
+  // `_handleClick` swallowed that tap before any other meaning. Both went
+  // when rally points were removed.
 
   // ── Hit testing ────────────────────────────────────────────────────────────
   /**

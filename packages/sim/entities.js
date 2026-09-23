@@ -23,10 +23,11 @@ export class Base {
     this.barracksLevel   = 0;             // purchased production-speed upgrades
     this.fortifyLevel    = 0;             // purchased defensive upgrades
 
-    // Rally point: where new squads march instead of massing at the base.
-    // null means "stay home", which is the behaviour without one.
-    this.rallyX          = null;
-    this.rallyY          = null;
+    // NOTE: `rallyX` / `rallyY` lived here from commit "Sim: branching
+    // upgrades, rally points, boss warning" (a4dbfb6) until the diplomacy
+    // pass. A rally point let new batches march to a chosen spot instead of
+    // massing at home. It was removed because it earned nothing: batches
+    // already walk out on their own, and in play nobody moved the flag.
     this.miningBonus     = 0;             // +gold/sec from those upgrades
     // How many rival mother bases this base has destroyed. Purely a record —
     // it grants no ongoing benefit. (It replaced `conquestGoldBonus`, which

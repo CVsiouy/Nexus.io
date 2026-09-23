@@ -357,37 +357,10 @@ export class Game {
       btn.addEventListener('click', () => this._send({ t: 'upgrade', kind: btn.dataset.upgrade }));
     });
 
-    // ── Rally point ──────────────────────────────────────────────────────────
-    // Tap ⚑ to arm, tap the map to plant, tap ⚑ again to clear. The arming
-    // state lives in InputSystem because that is what already decides what a
-    // tap means; this only drives the button's appearance.
-    const rallyBtn = document.getElementById('cmd-rally');
-    const paintRally = () => {
-      if (!rallyBtn) return;
-      rallyBtn.classList.toggle('arming', !!this._input?.rallyArmed);
-      const base = this._world?.players?.get(this._world.playerId)?.base;
-      rallyBtn.classList.toggle('set', base?.rallyX != null);
-    };
-    this._paintRally = paintRally;
-
-    rallyBtn?.addEventListener('click', () => {
-      const base = this._world?.players?.get(this._world.playerId)?.base;
-      // A flag already planted? Then ⚑ clears it rather than arming again —
-      // otherwise there is no way to go back to "gather at home" without
-      // planting a new flag on top of your own base.
-      if (base?.rallyX != null && !this._input.rallyArmed) {
-        this._send({ t: 'rally', clear: true });
-        this._input.setRallyArmed(false);
-      } else {
-        this._input.setRallyArmed(!this._input.rallyArmed);
-      }
-      paintRally();
-    });
-
-    this._input.onRallyPlaced = (x, y) => {
-      this._send({ t: 'rally', x, y });
-      paintRally();
-    };
+    // NOTE: the ⚑ RALLY button was wired here from commit "Client: upgrade
+    // buttons, rally points, boss countdown" (a4dbfb6) until the diplomacy
+    // pass — tap to arm, tap the map to plant, tap again to clear. Removed
+    // with the feature; nothing replaced the slot in #cmd-bar.
 
     // Skill points
     document.querySelectorAll('#skill-panel .sk-row').forEach(row => {
@@ -423,6 +396,7 @@ export class Game {
     document.getElementById('resume-btn').addEventListener('click', () => this.togglePause(false));
     document.getElementById('exit-btn').addEventListener('click', () => this._exit());
     document.getElementById('go-exit-btn').addEventListener('click', () => this._exit());
+    document.getElementById('sp-exit')?.addEventListener('click', () => this._exit());
     document.getElementById('restart-btn').addEventListener('click', () => this._requeue());
 
     // ── Specialization: dismiss to a chip, never a forced choice ─────────
@@ -726,7 +700,6 @@ export class Game {
     if (this._running && !this._attract && !this._spectating) {
       this._firstRun?.update(world, this._camera);
       this._updateBossTimer();
-      this._paintRally?.();
       // The walkthrough owns match one; contextual tips take over once it is
       // finished, so a new player is never handed two things to read at once.
       if (!this._firstRun?.active) this._tips?.update(world, performance.now());

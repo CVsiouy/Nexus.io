@@ -979,6 +979,16 @@
       font-family: 'Rajdhani', sans-serif; font-size: 17px;
       letter-spacing: 2px; color: #64748b;
     }
+    /* The way out of a match you are no longer playing. */
+    #sp-exit {
+      margin-left: 10px; cursor: pointer;
+      background: rgba(255,255,255,0.14);
+      border: 1.5px solid rgba(255,255,255,0.35); border-radius: 14px;
+      color: #fff; font-family: 'Rajdhani', sans-serif;
+      font-size: 11px; font-weight: 700; letter-spacing: 1px;
+      padding: 5px 12px; min-height: 32px;
+    }
+    #sp-exit:hover { background: rgba(220,38,38,0.85); border-color: #dc2626; }
     @keyframes spFade { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 
     /* Persistent corner tag while spectating */
@@ -1064,23 +1074,9 @@
     #cmd-base.under-attack { animation: baseAlert 0.7s ease-in-out infinite; background: #fff2f2; }
     #cmd-base.under-attack .c-name { color: #dc2626; }
 
-    /* Rally belongs to the modes that have batches; garrison mode has Release
-       instead, and showing both would offer two ways to do different things
-       from one row. */
-    body.garrison-mode #cmd-rally { display: none !important; }
-    /* Armed: waiting for the map tap that plants the flag. */
-    #cmd-rally.arming {
-      background: #eef7ff; border-color: #0077cc;
-      animation: rallyPulse 1s ease-in-out infinite;
-    }
-    #cmd-rally.arming .c-name { color: #0077cc; }
-    @keyframes rallyPulse {
-      0%,100% { box-shadow: 0 0 0 0 rgba(0,119,204,0.0); }
-      50%     { box-shadow: 0 0 0 4px rgba(0,119,204,0.35); }
-    }
-    /* A rally point exists — the button stays marked so you know new squads
-       are leaving home even when the flag is off screen. */
-    #cmd-rally.set .c-icon { color: #16a34a; }
+    /* NOTE: #cmd-rally's styles lived here from a4dbfb6 until the diplomacy
+       pass — a pulsing "armed" state and a green mark once a flag was set.
+       Removed with the button. */
 
     /* Boss countdown, in the status strip beside the clock. */
     #boss-timer {
@@ -2319,6 +2315,11 @@
     <div id="spectate-banner">
       <span class="sp-title">💀 ELIMINATED</span>
       <span class="sp-sub">Spectating — the match continues</span>
+      <!-- Without this, dying left you watching with no way out until the whole
+           match ended: MENU is hidden online, and the game-over screen (which
+           carries the only other exit) does not appear while others are still
+           playing. -->
+      <button id="sp-exit" type="button">✕ LEAVE</button>
     </div>
 
     <!-- Notifications -->
@@ -2338,9 +2339,6 @@
     -->
     <div id="cmd-bar" class="panel">
       <button class="cmd-btn" id="cmd-release" title="Release the garrison held inside your base as one fresh 15-formation"><span class="c-icon">🏰</span><span class="c-name">Release</span><span class="c-key">R</span></button>
-      <!-- Rally takes the slot #cmd-release vacates outside garrison mode, so
-           the bar stays at three buttons rather than growing a fourth. -->
-      <button class="cmd-btn" id="cmd-rally" title="Set a rally point: new squads march there instead of waiting at your base"><span class="c-icon">⚑</span><span class="c-name">Rally</span><span class="c-key">G</span></button>
       <button class="cmd-btn" id="cmd-defend"  title="Send the selected squad to defend the mother base"><span class="c-icon">🛡️</span><span class="c-name">Defend</span><span class="c-key">F</span></button>
       <button class="cmd-btn" id="cmd-base"    title="Focus camera on your mother base"><span class="c-icon">🏠</span><span class="c-name">Base</span><span class="c-key">Spc</span></button>
     </div>
