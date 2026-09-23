@@ -351,7 +351,43 @@ export class Game {
     });
 
     // Mining upgrade
-    this._wireBtn('mine-btn', () => this._send({ t: 'mine' }));
+    // Base upgrades. One handler for all three: the button says which branch it
+    // buys, so adding a fourth is markup, not another listener.
+    document.querySelectorAll('#build-panel [data-upgrade]').forEach(btn => {
+      btn.addEventListener('click', () => this._send({ t: 'upgrade', kind: btn.dataset.upgrade }));
+    });
+
+    // ── Rally point ──────────────────────────────────────────────────────────
+    // Tap ⚑ to arm, tap the map to plant, tap ⚑ again to clear. The arming
+    // state lives in InputSystem because that is what already decides what a
+    // tap means; this only drives the button's appearance.
+    const rallyBtn = document.getElementById('cmd-rally');
+    const paintRally = () => {
+      if (!rallyBtn) return;
+      rallyBtn.classList.toggle('arming', !!this._input?.rallyArmed);
+      const base = this._world?.players?.get(this._world.playerId)?.base;
+      rallyBtn.classList.toggle('set', base?.rallyX != null);
+    };
+    this._paintRally = paintRally;
+
+    rallyBtn?.addEventListener('click', () => {
+      const base = this._world?.players?.get(this._world.playerId)?.base;
+      // A flag already planted? Then ⚑ clears it rather than arming again —
+      // otherwise there is no way to go back to "gather at home" without
+      // planting a new flag on top of your own base.
+      if (base?.rallyX != null && !this._input.rallyArmed) {
+        this._send({ t: 'rally', clear: true });
+        this._input.setRallyArmed(false);
+      } else {
+        this._input.setRallyArmed(!this._input.rallyArmed);
+      }
+      paintRally();
+    });
+
+    this._input.onRallyPlaced = (x, y) => {
+      this._send({ t: 'rally', x, y });
+      paintRally();
+    };
 
     // Skill points
     document.querySelectorAll('#skill-panel .sk-row').forEach(row => {
@@ -689,6 +725,8 @@ export class Game {
     // Teach in context, but never while spectating or in the menu demo.
     if (this._running && !this._attract && !this._spectating) {
       this._firstRun?.update(world, this._camera);
+      this._updateBossTimer();
+      this._paintRally?.();
       // The walkthrough owns match one; contextual tips take over once it is
       // finished, so a new player is never handed two things to read at once.
       if (!this._firstRun?.active) this._tips?.update(world, performance.now());
@@ -785,6 +823,17 @@ export class Game {
           // before opening a modal.
           if (ev.data.ownerId === this._world.playerId) this._showSpecModal();
           break;
+
+        case 'bossIncoming': {
+          // Everyone hears this at the same moment, with the same position —
+          // that simultaneity is the point of the warning.
+          this._bossAt = (this._world?.time ?? 0) + (ev.data.inMs ?? 0);
+          this.showNotice('⬥ A boss appears in the centre in 30 seconds', 'warn', { force: true });
+          // Reuse the ping pulse rather than building a second map marker: it
+          // already draws, fades and expires on its own.
+          this._pings.push({ x: ev.data.x, y: ev.data.y, kind: 'help', at: performance.now() });
+          break;
+        }
 
         case 'playerEliminated':
           // Eight players share one stream, so only my own death is mine to
@@ -893,6 +942,24 @@ export class Game {
    * WebSocketConnection.setPaused() is an empty method. The player was
    * benched behind a full-screen modal in a live eight-player match.
    */
+
+  /**
+   * The boss countdown chip.
+   *
+   * Driven from simulation time, not a wall clock, so it cannot drift out of
+   * step with the thing it is counting down to — and it stays correct through
+   * a pause or a slow frame.
+   */
+  _updateBossTimer() {
+    const el = document.getElementById('boss-timer');
+    if (!el) return;
+    const left = (this._bossAt ?? 0) - (this._world?.time ?? 0);
+    if (left <= 0) { el.classList.remove('vis'); return; }
+    el.classList.add('vis');
+    const t = document.getElementById('boss-timer-t');
+    if (t) t.textContent = `${Math.ceil(left / 1000)}s`;
+  }
+
   _showSpecModal() {
     document.getElementById('spec-modal')?.classList.add('vis');
     document.getElementById('spec-chip')?.classList.remove('vis');

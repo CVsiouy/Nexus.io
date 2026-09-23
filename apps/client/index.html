@@ -1064,6 +1064,39 @@
     #cmd-base.under-attack { animation: baseAlert 0.7s ease-in-out infinite; background: #fff2f2; }
     #cmd-base.under-attack .c-name { color: #dc2626; }
 
+    /* Rally belongs to the modes that have batches; garrison mode has Release
+       instead, and showing both would offer two ways to do different things
+       from one row. */
+    body.garrison-mode #cmd-rally { display: none !important; }
+    /* Armed: waiting for the map tap that plants the flag. */
+    #cmd-rally.arming {
+      background: #eef7ff; border-color: #0077cc;
+      animation: rallyPulse 1s ease-in-out infinite;
+    }
+    #cmd-rally.arming .c-name { color: #0077cc; }
+    @keyframes rallyPulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(0,119,204,0.0); }
+      50%     { box-shadow: 0 0 0 4px rgba(0,119,204,0.35); }
+    }
+    /* A rally point exists — the button stays marked so you know new squads
+       are leaving home even when the flag is off screen. */
+    #cmd-rally.set .c-icon { color: #16a34a; }
+
+    /* Boss countdown, in the status strip beside the clock. */
+    #boss-timer {
+      display: none;
+      font-family: 'Rajdhani', sans-serif; font-size: 12px; font-weight: 700;
+      letter-spacing: 1px; color: #b8860b;
+      background: rgba(255,248,225,0.9); border: 1.5px solid #e8b923;
+      border-radius: 12px; padding: 3px 9px; min-height: 26px;
+      align-items: center; gap: 5px;
+    }
+    #boss-timer.vis { display: inline-flex; animation: bossPulse 1s ease-in-out infinite; }
+    @keyframes bossPulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(232,185,35,0.0); }
+      50%     { box-shadow: 0 0 0 4px rgba(232,185,35,0.35); }
+    }
+
     /* Release button pulses green while the garrison is full.
        Green, not red: red means "you are being hurt" everywhere else in this
        HUD, and a full garrison is the opposite — an opportunity going to waste
@@ -2248,6 +2281,9 @@
       <div id="match-bar">
         <span id="match-clock" title="Time left in this match">20:00</span>
         <span id="match-ping" class="ping-good" title="Round-trip time to the server"></span>
+        <!-- Boss countdown. Hidden until BossSystem warns, then counts down to
+             the spawn. Sits beside the clock because both answer "how long". -->
+        <span id="boss-timer" title="A boss is about to appear in the centre"><span>⬥</span><span id="boss-timer-t">30s</span></span>
       </div>
 
       <!-- Reflects real fullscreen state, never a remembered flag: the system
@@ -2302,6 +2338,9 @@
     -->
     <div id="cmd-bar" class="panel">
       <button class="cmd-btn" id="cmd-release" title="Release the garrison held inside your base as one fresh 15-formation"><span class="c-icon">🏰</span><span class="c-name">Release</span><span class="c-key">R</span></button>
+      <!-- Rally takes the slot #cmd-release vacates outside garrison mode, so
+           the bar stays at three buttons rather than growing a fourth. -->
+      <button class="cmd-btn" id="cmd-rally" title="Set a rally point: new squads march there instead of waiting at your base"><span class="c-icon">⚑</span><span class="c-name">Rally</span><span class="c-key">G</span></button>
       <button class="cmd-btn" id="cmd-defend"  title="Send the selected squad to defend the mother base"><span class="c-icon">🛡️</span><span class="c-name">Defend</span><span class="c-key">F</span></button>
       <button class="cmd-btn" id="cmd-base"    title="Focus camera on your mother base"><span class="c-icon">🏠</span><span class="c-name">Base</span><span class="c-key">Spc</span></button>
     </div>
@@ -2370,12 +2409,29 @@
       -->
 
       <div class="bp-divider"></div>
-      <div class="bp-section-lbl">Mine</div>
-      <div class="econ-btn" id="mine-btn" title="Upgrade your mother base's mining rate (permanent +gold/sec).">
+      <div class="bp-section-lbl">Upgrades</div>
+      <!--
+        Three branches competing for the same gold. data-upgrade is what Game.js
+        wires on; the level and cost spans are filled by HUDRenderer so the
+        button always shows what the next one costs rather than a fixed price.
+      -->
+      <div class="econ-btn" id="mine-btn" data-upgrade="mine" title="Mine — permanently raises your gold per second.">
         <span class="u-icon">⛏️</span>
-        <span class="u-name">Upgrade</span>
-        <span class="u-sub" id="mine-lvl" style="font-size:8px;color:#97a6b6;font-weight:600;">Lv 0</span>
+        <span class="u-name">Mine</span>
+        <span class="u-sub" id="mine-lvl">Lv 0</span>
         <span class="u-cost" id="mine-cost">120g</span>
+      </div>
+      <div class="econ-btn" id="barracks-btn" data-upgrade="barracks" title="Barracks — soldiers build faster, permanently.">
+        <span class="u-icon">🏭</span>
+        <span class="u-name">Barracks</span>
+        <span class="u-sub" id="barracks-lvl">Lv 0</span>
+        <span class="u-cost" id="barracks-cost">140g</span>
+      </div>
+      <div class="econ-btn" id="fortify-btn" data-upgrade="fortify" title="Fortify — more base HP, and your soldiers fight harder at your own base.">
+        <span class="u-icon">🛡️</span>
+        <span class="u-name">Fortify</span>
+        <span class="u-sub" id="fortify-lvl">Lv 0</span>
+        <span class="u-cost" id="fortify-cost">160g</span>
       </div>
       </div><!-- /.panel-body -->
     </div>

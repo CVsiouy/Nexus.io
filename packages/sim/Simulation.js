@@ -553,6 +553,8 @@ function snapshotPlayer(p) {
       hp: b.hp, maxHp: b.maxHp, level: b.level, gold: b.gold,
       xpEarned: b.xpEarned, rotation: b.rotation,
       mineLevel: b.mineLevel, miningBonus: b.miningBonus,
+      barracksLevel: b.barracksLevel, fortifyLevel: b.fortifyLevel,
+      rallyX: b.rallyX, rallyY: b.rallyY,
       bossBonus: b.bossBonus, goldMult: b.goldMult,
       garrison: b.garrison, skillPoints: b.skillPoints,
       specialization: b.specialization, spawnProtected: b.spawnProtected,

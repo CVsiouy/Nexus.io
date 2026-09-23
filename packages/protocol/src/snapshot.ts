@@ -163,6 +163,12 @@ export function encodeSnapshot(snap: any, keyframe = false): ArrayBuffer {
     w.u8(b.garrison);
     w.u8(b.skillPoints);
     w.u8(b.mineLevel);
+    w.u8(b.barracksLevel ?? 0);
+    w.u8(b.fortifyLevel ?? 0);
+    // Rally point. 0 is the sentinel for "none": the map starts at 1 and a
+    // rally on the exact top-left corner is not a case worth a whole flag byte.
+    w.u16(b.rallyX == null ? 0 : Math.round(b.rallyX));
+    w.u16(b.rallyY == null ? 0 : Math.round(b.rallyY));
     w.u8(p.buffs.atk); w.u8(p.buffs.def); w.u8(p.buffs.spd);
     // lastAttackedAt drives the "base under attack" blink; only its recency
     // matters, so send how long ago in tenths of a second, capped.
@@ -322,6 +328,11 @@ export function decodeSnapshot(buffer: ArrayBuffer | Uint8Array, prev?: any): an
     const garrison = r.u8();
     const skillPoints = r.u8();
     const mineLevel = r.u8();
+    const barracksLevel = r.u8();
+    const fortifyLevel = r.u8();
+    const rx = r.u16(), ry = r.u16();
+    const rallyX = rx === 0 ? null : rx;
+    const rallyY = ry === 0 ? null : ry;
     const buffs = { atk: r.u8(), def: r.u8(), spd: r.u8() };
     const sinceHit = r.u16() * 10;
 
@@ -374,7 +385,8 @@ export function decodeSnapshot(buffer: ArrayBuffer | Uint8Array, prev?: any): an
         id: baseId, x: baseX, y: baseY,
         hp, maxHp, level, gold, xpEarned,
         rotation: 0,          // cosmetic; the client animates this itself
-        mineLevel, miningBonus, bossBonus, goldMult,
+        mineLevel, barracksLevel, fortifyLevel, rallyX, rallyY,
+        miningBonus, bossBonus, goldMult,
         garrison, skillPoints,
         specialization: SPECS[(flags >> 3) & 3] ?? null,
         spawnProtected: !!(flags & 4),

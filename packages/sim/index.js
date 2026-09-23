@@ -19,7 +19,7 @@ export * from './constants.js';
 
 
 // Economy helpers the HUD displays (gold per second, next upgrade cost).
-export { goldRate, mineUpgradeCost } from './systems/ProgressionSystem.js';
+export { goldRate, mineUpgradeCost, upgradeCost, UPGRADES } from './systems/ProgressionSystem.js';
 
 // Small maths utilities shared with the client (hit-testing, colour conversion).
 export { dist, dist2, clamp, lerp, hexToCSS } from './utils/helpers.js';

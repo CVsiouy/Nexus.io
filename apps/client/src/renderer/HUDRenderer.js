@@ -1,6 +1,6 @@
 import {
   LEVELS, WORLD_SIZE, SOLDIER_DEFS, TURRET_DEFS, GARRISON_MAX,
-  hexToCSS, goldRate, mineUpgradeCost,
+  hexToCSS, goldRate, upgradeCost, UPGRADES,
 } from '@basewar/sim';
 import { MATCH_LIMIT_MS } from '@basewar/protocol';
 
@@ -54,9 +54,7 @@ export class HUDRenderer {
     this._bpRate = document.getElementById('bp-rate');
     this._bpGarrison = document.getElementById('bp-garrison');
     this._bpPanel = document.getElementById('build-panel');
-    this._mineBtn  = document.getElementById('mine-btn');
-    this._mineCost = document.getElementById('mine-cost');
-    this._mineLvl  = document.getElementById('mine-lvl');
+    this._upgradeBtns = [...document.querySelectorAll('#build-panel [data-upgrade]')];
 
     this._skPanel = document.getElementById('skill-panel');
     this._skPts   = document.getElementById('sk-pts');
@@ -270,18 +268,27 @@ export class HUDRenderer {
     // queuing another soldier stops working and the player needs to know why.
     this._bpPanel?.classList.toggle('pop-full', pop >= cap);
 
-    // Mining upgrade button
-    if (this._mineBtn) {
-      const cost = mineUpgradeCost(base);
-      if (this._mineLvl)  this._mineLvl.textContent  = `Lv ${base.mineLevel}`;
+    // Upgrade buttons — one loop for all three branches.
+    //
+    // Each reads its own level and its own next cost, so a button always shows
+    // what the NEXT purchase costs rather than a fixed price that goes stale
+    // after the first one. Driven off data-upgrade so adding a branch is
+    // markup, not another block here.
+    for (const btn of this._upgradeBtns) {
+      const kind = btn.dataset.upgrade;
+      const lvl  = base[UPGRADES[kind]?.level] ?? 0;
+      const cost = upgradeCost(base, kind);
+      const lvlEl  = document.getElementById(`${kind}-lvl`);
+      const costEl = document.getElementById(`${kind}-cost`);
+      if (lvlEl) lvlEl.textContent = `Lv ${lvl}`;
       if (cost == null) {
-        if (this._mineCost) this._mineCost.textContent = 'MAX';
-        this._mineBtn.classList.add('locked');
-        this._mineBtn.classList.remove('cant-afford');
+        if (costEl) costEl.textContent = 'MAX';
+        btn.classList.add('locked');
+        btn.classList.remove('cant-afford');
       } else {
-        if (this._mineCost) this._mineCost.textContent = `${cost}g`;
-        this._mineBtn.classList.remove('locked');
-        this._mineBtn.classList.toggle('cant-afford', gold < cost);
+        if (costEl) costEl.textContent = `${cost}g`;
+        btn.classList.remove('locked');
+        btn.classList.toggle('cant-afford', gold < cost);
       }
     }
 
