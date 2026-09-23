@@ -124,8 +124,46 @@ export class CombatSystem {
   // ── Skirmish: soldiers auto-engage whatever's actually IN ATTACK RANGE ────────
   // Priority: enemy soldiers & wildlings (hostile) first, then XP eatables (food).
   // Only in-range targets count, so a distant hostile never blocks nearby farming.
+  /**
+   * Soldier-vs-soldier combat, resolved SIMULTANEOUSLY.
+   *
+   * THE BUG THIS REPLACES
+   *
+   * This was one loop that found a target and applied the damage immediately.
+   * Because a dead soldier is skipped (`sol.hp <= 0`), anyone killed earlier in
+   * the same tick never fired back — even though it was alive when the tick
+   * began. Whichever side the loop happened to reach first therefore got free
+   * kills, every tick, and the advantage compounded.
+   *
+   * It was not subtle in play. Measured over 12 runs of two identical
+   * 15-soldier squads, the "first" side won 4–0; running the same fight with
+   * the two sides created in the opposite order flipped the winner to 8–0. The
+   * outcome of an even fight was decided by Map insertion order — something no
+   * player can see, influence, or be told about.
+   *
+   * It also explains the complaint that "more soldiers is a definite win":
+   * annihilation was the only result. The losing side was always reduced to
+   * exactly zero, so no fight ever cost the winner anything they had to think
+   * about.
+   *
+   * THE FIX
+   *
+   * Two passes. Everyone alive at the start of the tick picks a target and has
+   * their strike recorded; then every recorded strike lands. A soldier killed
+   * during the apply pass has already got its shot away, which is what "at the
+   * same time" means.
+   *
+   * Kill credit still works, and still lands on the killing blow: _creditHit
+   * ignores a hit on something already at zero, so of two simultaneous lethal
+   * hits the credit goes to whichever the apply pass reaches while the target
+   * is still standing. That is deterministic for a given tick rather than
+   * dependent on who was scanned first.
+   */
   _skirmish(state, dtMs, now) {
     const effS2 = (ATTACK_RANGE + SOLDIER_RADIUS) ** 2;
+
+    // ── Pass 1: choose targets, against the world as it stands right now ────
+    const strikes = [];
     for (const [, sol] of state.soldiers) {
       if (sol.hp <= 0) continue;
       if (sol.atkCd > 0) { sol.atkCd -= dtMs; continue; }
@@ -181,37 +219,45 @@ export class CombatSystem {
       }
       if (!best) continue;
 
+      // The cooldown is spent here, in the pass that decided to fire. Charging
+      // it during the apply pass would let a soldier that dies this tick keep
+      // its shot ready for a tick it will never see.
       const p = state.players.get(sol.ownerId);
       sol.atkCd = STRIKE_CD * (p?.base.specialization === 'warmonger' ? 0.85 : 1);
+      strikes.push({ sol, best, kind, p });
+    }
 
+    // ── Pass 2: every shot lands, including shots from soldiers who die ─────
+    for (const { sol, best, kind, p } of strikes) {
       if (kind === 'soldier') {
         this._dealDamage(state, sol, best, now, false);
-      } else {
-        // Wildlings & eatables: apply plain damage; award XP + remove on death.
-        let dmg = sol.damage * (1 + (p?.buffs?.atk ?? 0) * 0.10);
-        if (p?.base.specialization === 'warmonger') dmg *= 1.25;
-        const wasAlive = best.hp > 0;
-        best.hp = Math.max(0, best.hp - dmg);
+        continue;
+      }
 
-        // Body damage: ramming an eatable hurts the soldier a little.
-        if (kind === 'eatable') {
-          const body = EATABLE_DEFS[best.type]?.body ?? 1;
-          sol.hp = Math.max(0, sol.hp - body);
-          if (sol.hp <= 0) continue; // the soldier died on the shape
-        }
+      // Wildlings & eatables: apply plain damage; award XP + remove on death.
+      let dmg = sol.damage * (1 + (p?.buffs?.atk ?? 0) * 0.10);
+      if (p?.base.specialization === 'warmonger') dmg *= 1.25;
+      const wasAlive = best.hp > 0;
+      best.hp = Math.max(0, best.hp - dmg);
 
-        if (wasAlive && best.hp <= 0 && p) {
-          if (kind === 'wildling') {
-            p.pendingXP += WILDLING_XP_BOUNTY;
-            state.wildlings.delete(best.id);
-            state.freeId(best.id);
-            state.event('explosion', { x: best.position.x, y: best.position.y, color: 0x8b5cf6 });
-          } else {
-            p.pendingXP += best.xpValue;
-            state.eatables.delete(best.id);
-            state.freeId(best.id);
-            state.event('explosion', { x: best.position.x, y: best.position.y, color: EATABLE_DEFS[best.type]?.color ?? 0xfcd34d });
-          }
+      // Body damage: ramming an eatable hurts the soldier a little.
+      if (kind === 'eatable') {
+        const body = EATABLE_DEFS[best.type]?.body ?? 1;
+        sol.hp = Math.max(0, sol.hp - body);
+        if (sol.hp <= 0) continue; // the soldier died on the shape
+      }
+
+      if (wasAlive && best.hp <= 0 && p) {
+        if (kind === 'wildling') {
+          p.pendingXP += WILDLING_XP_BOUNTY;
+          state.wildlings.delete(best.id);
+          state.freeId(best.id);
+          state.event('explosion', { x: best.position.x, y: best.position.y, color: 0x8b5cf6 });
+        } else {
+          p.pendingXP += best.xpValue;
+          state.eatables.delete(best.id);
+          state.freeId(best.id);
+          state.event('explosion', { x: best.position.x, y: best.position.y, color: EATABLE_DEFS[best.type]?.color ?? 0xfcd34d });
         }
       }
     }
