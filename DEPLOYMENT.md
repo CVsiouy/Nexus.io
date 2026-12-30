@@ -15,8 +15,8 @@ Every term is explained as it comes up.
 > | Game server | Oracle Cloud Always Free, Hyderabad, host `basewar-prod` |
 > | Address | `api.basewar.io` (`129.225.115.145`), clients use `wss://api.basewar.io` |
 > | Login | `ssh ubuntu@129.225.115.145` (user `ubuntu`, not `basewar`) |
-> | Repo on the server | `~/nexus`, branch `multiplayer-mainTwo` |
-> | Website | `basewar.io` on Cloudflare Pages (project `basewar`) |
+> | Repo on the server | `~/nexus`, branch `king-army` (`multiplayer-mainTwo` is the retired strategy game) |
+> | Website | `basewar.io` on Cloudflare Pages (project `basewar`), uploaded with `.\basewar.ps1 site` |
 > | Also published on | itch.io, see [Publishing on itch.io](#publishing-on-itchio) |
 >
 > The full story, including every Oracle-specific pitfall, is in

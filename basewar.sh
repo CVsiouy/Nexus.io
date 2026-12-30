@@ -30,6 +30,16 @@ NODE_IMG="node:20-alpine"
 # that don't need the server running.
 in_node() { docker run --rm -v "$HOSTPWD":/app -w /app "$@"; }
 
+# Builds the public page into build/<name>, inside the game's own container: the
+# host's node_modules can be out of date, and then the build fails and leaves an
+# OLD build lying around, ready to be uploaded by mistake.
+build_page() { # name, server address, extra vite options
+  mkdir -p "build/$1"
+  $DC run --rm --no-deps -T -v "$HOSTPWD/build/$1:/out" -e "VITE_SERVER_URL=$2" -e NODE_ENV=production client \
+    sh -c "cd /app/apps/client && npx vite build --outDir /out --emptyOutDir ${3:-}" </dev/null || die "The build failed; don't upload build/$1"
+  grep -rqF "$2" "build/$1/assets" || die "Built, but $2 is not in the bundle"
+}
+
 say() { printf '\n\033[1;36m▸ %s\033[0m\n' "$1"; }
 ok()  { printf '  \033[32m✓\033[0m %s\n' "$1"; }
 die() { printf '\n\033[1;31m✗ %s\033[0m\n\n' "$1" >&2; exit 1; }
@@ -66,6 +76,7 @@ usage() {
 
   PRODUCTION
     $me deploy           Deploy to your server (needs infra/.env)
+    $me site             Build the page and put it on basewar.io (server first!)
     $me itch             Build build/basewar-itch.zip for itch.io upload
     $me prod:logs        Production logs
     $me health           Is the local server alive?
@@ -133,13 +144,22 @@ case "$cmd" in
     # backslashes into entry names, which itch.io's file server cannot resolve.
     server_url="${1:-wss://api.basewar.io}"
     say "Building for itch.io against $server_url"
-    in_node -e "VITE_SERVER_URL=$server_url" "$NODE_IMG" sh -c "
-      cd apps/client && npx vite build --base=./ --outDir dist-itch --emptyOutDir &&
-      apk add --no-cache zip >/dev/null &&
-      mkdir -p /app/build && rm -f /app/build/basewar-itch.zip &&
-      cd dist-itch && zip -qr /app/build/basewar-itch.zip ."
-    grep -rqF "$server_url" apps/client/dist-itch/assets || die "Built, but $server_url is not in the bundle"
+    build_page itch "$server_url" --base=./
+    in_node "$NODE_IMG" sh -c "apk add --no-cache zip >/dev/null && rm -f build/basewar-itch.zip && cd build/itch && zip -qr ../basewar-itch.zip ."
     ok "build/basewar-itch.zip — upload it to itch.io, tick 'played in the browser'"
+    ;;
+
+  site)
+    # Uploads straight to Cloudflare. --branch is what makes it the real site and
+    # not a preview nobody sees.
+    say "Building basewar.io"
+    build_page site wss://api.basewar.io
+    cfg="$(cygpath -m "${APPDATA:-$HOME}" 2>/dev/null || echo "$HOME")/xdg.config"
+    say "Uploading to Cloudflare"
+    docker run --rm -v "$HOSTPWD/build/site:/dist" -v "$cfg:/cfg" -e XDG_CONFIG_HOME=/cfg -w /work "$NODE_IMG" sh -c \
+      "npm i -g wrangler@3 >/dev/null 2>&1; wrangler pages deploy /dist --project-name=basewar --branch=multiplayer-mainTwo --commit-dirty=true" </dev/null \
+      || die "Upload refused. The Cloudflare login has probably expired: run 'npx wrangler@3 login', click Allow, and try again."
+    ok "https://basewar.io (allow a minute)"
     ;;
 
   health)
