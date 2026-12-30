@@ -4,8 +4,8 @@
 export const MODES = {
   endless: { name: 'Endless War', armies: 40, teams: 0 },
   last:    { name: 'Last King Standing', armies: 30, teams: 0, wait: 30 },
-  team2:   { name: 'Castle War: 2 teams', armies: 32, teams: 2, round: 300 },
-  team4:   { name: 'Castle War: 4 teams', armies: 32, teams: 4, round: 300 },
+  team2:   { name: 'Castle War: 2 teams', armies: 32, teams: 2, round: 150 },
+  team4:   { name: 'Castle War: 4 teams', armies: 32, teams: 4, round: 150 },
 };
 export const cleanMode = (m) => (Object.hasOwn(MODES, m) ? m : 'endless');
 export const TEAM_NAMES = ['Blue', 'Red', 'Green', 'Gold'];
@@ -29,9 +29,10 @@ export function stormRadius(t, full) {
 /** King damage per second outside. Later storms hurt more, so it always ends. */
 export const stormDamage = (t) => 9 + t * 0.06;
 
-// Coins. Holding castles is the steady income; the rest are bonuses.
+// Coins. Holding castles is the steady income; the rest are bonuses. Taking a
+// castle is easy, so by itself it pays none.
 export const COIN = {
-  capture: 10, hold: 1, kill: 5, teamWin: 50, teamPlay: 15,
+  hold: 1, kill: 5, teamWin: 25, teamPlay: 8,
   place: (p, of) => (p === 1 ? 100 : p === 2 ? 60 : p === 3 ? 40 : p <= of / 2 ? 15 : 5),
 };
 /** Taking the same castle again this soon pays nothing: no farming with a friend. */
@@ -40,8 +41,8 @@ export const CAPTURE_AGAIN = 60;
 // XP decides the leaderboard and, added up over every game, your level.
 export const XP = {
   soldier: 0.5,                      // each enemy soldier your army beats
-  capture: 25,
+  capture: 10,
   kill: (score) => 25 + Math.min(300, score * 0.15),
   place: (p, of) => Math.round((of - p) * 6) + (p === 1 ? 150 : 0),
-  teamWin: 100,
+  teamWin: 50,
 };

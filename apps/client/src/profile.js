@@ -14,7 +14,7 @@ export class Profile {
     let p = {};
     try { p = JSON.parse(store.getItem(KEY)) ?? {}; } catch { /* first visit, or damaged: start fresh */ }
     this.xp = num(p.xp); this.coins = num(p.coins); this.best = num(p.best); this.lives = num(p.lives);
-    this.owned = new Set([0, ...(Array.isArray(p.owned) ? p.owned.filter((i) => SKINS[i]) : [])]);
+    this.owned = new Set([0, ...(Array.isArray(p.owned) ? p.owned.filter((i) => SKINS[i] && !SKINS[i].paid) : [])]);
     this.skin = this.owned.has(p.skin) ? p.skin : 0;
     this.up = UPGRADES.map((_, i) => Math.min(UPGRADE_MAX, num(p.up?.[i])));
     this.name = typeof p.name === 'string' ? p.name.slice(0, 16) : '';
@@ -39,6 +39,7 @@ export class Profile {
   skinState(i) {
     if (this.skin === i) return 'on';
     if (this.owned.has(i)) return 'owned';
+    if (SKINS[i].paid) return 'paid';
     if (this.level < SKINS[i].level) return 'locked';
     return this.coins >= SKINS[i].price ? 'buy' : 'poor';
   }

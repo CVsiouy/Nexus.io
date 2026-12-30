@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ArmySim, cleanName } from '../ArmySim.js';
 import * as C from '../constants.js';
 import { stepKing } from '../movement.js';
+import { MODES, XP } from '../modes.js';
 import { cleanKit, levelOf, xpForLevel, SKINS, MAX_LEVEL } from '../progress.js';
 
 /** Two chosen armies face to face, everyone else removed. */
@@ -95,12 +96,13 @@ test('castles are captured, pay out, and are lost on death', () => {
   s.castles = [{ ...s.castles0[0], x: 1800, y: 1800 }];
   run(s, C.CASTLE_TIME + 0.2);
   assert.equal(s.castles[0].owner, a.id);
-  assert.ok(a.bankCoins >= 10, 'capturing pays coins');
+  assert.equal(a.bankCoins, 0, 'capturing is easy, so it pays no coins');
+  assert.ok(a.bankXp >= XP.capture && a.bankXp < XP.capture + 8, 'only a little XP');
   const n = a.n, coins = a.bankCoins, room = s.room(a);
   assert.equal(room, C.ROOM_BASE + C.ROOM_CASTLE, 'a castle makes room for more');
   s.events = [];
   run(s, 13);
-  assert.ok(a.n >= n + 2 * C.CASTLE_SENDS, 'soldiers arrive');
+  assert.ok(a.n > n + 2 * C.CASTLE_SENDS - 0.01, 'soldiers arrive');
   assert.equal(a.bankCoins, coins + 2, 'and coins');
   assert.equal(s.events.filter((e) => e.t === 'pay' && e.to === a.id).length, 2, 'and the player is told');
   a.hp = -99; s.step();
@@ -171,13 +173,15 @@ test('five minutes of bots: numbers stay sane', () => {
   assert.ok(s.pickups.count <= C.MAX_PICKUPS);
 });
 
-test('armies never shrink by themselves, and stop growing when full', () => {
-  const { s, a } = duel(300, 8, 3000);
+test('big armies slowly shrink, small ones do not, and full ones stop growing', () => {
+  const { s, a, b } = duel(C.ROOM_BASE, 30, 3000);
   run(s, 30);
-  assert.equal(a.n, 300);
+  assert.ok(a.n < 75 && a.n > 65, `slowly: ${a.n}`);
+  assert.equal(b.n, 30, 'under half full: nobody leaves');
+  a.n = C.ROOM_BASE;
   const xp = a.score;
   s._recruit(a, 10);
-  assert.equal(a.n, 300, 'no room');
+  assert.equal(a.n, C.ROOM_BASE, 'no room');
   assert.equal(a.score, xp + 10, 'but still XP');
 });
 
@@ -240,7 +244,7 @@ for (const mode of ['team2', 'team4']) test(`${mode}: friends don't fight, castl
   const [a, b] = s.armies.filter((x) => x.team === 0);
   Object.assign(b, { x: a.x, y: a.y, ax: a.x, ay: a.y, protectT: 0 }); a.protectT = 0;
   const hp = b.hp; s.step(); assert.equal(b.hp, hp);
-  run(s, 290);
+  run(s, MODES[mode].round - 10);
   assert.ok(s.points.every((p) => p > 0), s.points.join());
   run(s, 12);
   assert.equal(s.phase, 'over');
@@ -253,7 +257,8 @@ for (const mode of ['team2', 'team4']) test(`${mode}: friends don't fight, castl
 
 test('claims from a browser are cut down to size', () => {
   const k = cleanKit({ skin: 999, level: 1e9, up: [99, -5, 2.5, 'x', null, 5] });
-  assert.equal(k.skin, SKINS.length - 1);
+  assert.equal(k.skin, 0, 'the last skin is a paid one: never on a browser\'s word');
+  assert.equal(cleanKit({ skin: 7 }).skin, 7);
   assert.equal(k.level, MAX_LEVEL);
   assert.deepEqual(Object.values(k.up), [5, 0, 0, 0, 0, 5]);
   for (const junk of [null, 5, 'x', [], { up: {} }]) assert.equal(cleanKit(junk).skin, 0);

@@ -68,12 +68,15 @@ export const KILL_SHARE   = 0.1;        // …and that joins the killer at once
 export const KILL_BONUS   = 3;
 
 // ── How big an army may get ──────────────────────────────────────────────────
-// Nobody ever deserts. Instead an army has ROOM for so many soldiers, and every
-// castle held adds more. When it is full, recruits still give XP. That is what
-// stops one leader growing for ever, and what makes castles worth fighting for.
+// An army has ROOM for so many soldiers, and every castle held adds more. Once
+// it is more than half full, soldiers slowly drift home, so a big army has to
+// keep recruiting. Full armies still get XP from recruits. That is what stops
+// one leader sitting safe for ever, and makes castles worth fighting for.
 export const ROOM_BASE    = 80;
 export const ROOM_CASTLE  = 35;
 export const ROOM_TEAM    = 12;         // per castle, for each member of a team
+export const DESERT_FROM  = 0.5;        // share of the room that stays loyal
+export const DESERT_RATE  = 0.01;       // of everyone beyond that, per second
 
 // ── Recruits lying around ────────────────────────────────────────────────────
 export const PICKUPS       = 720;

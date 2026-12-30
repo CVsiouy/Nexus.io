@@ -6,8 +6,9 @@
  * who cheats gains no more than someone who has played a lot.
  */
 
-/** Total XP needed to reach a level. Early levels come fast, later ones don't. */
-export const xpForLevel = (level) => Math.round(250 * Math.max(0, level - 1) ** 1.7);
+/** Total XP needed to reach a level. The first few come fast, then it takes
+ *  real time: about 4 hours of play to level 10, 19 to level 20 (tools/earnings.mjs). */
+export const xpForLevel = (level) => Math.round(400 * Math.max(0, level - 1) ** 2.2);
 export const MAX_LEVEL = 99;
 export function levelOf(xp) {
   let l = 1;
@@ -17,18 +18,23 @@ export function levelOf(xp) {
 const TITLES = [[1, 'Peasant'], [3, 'Squire'], [6, 'Knight'], [10, 'Baron'], [15, 'Count'], [21, 'Duke'], [28, 'Prince'], [36, 'King'], [50, 'Emperor']];
 export const titleOf = (level) => TITLES.filter(([l]) => level >= l).at(-1)[1];
 
-/** Skins change how your king and soldiers LOOK, never how strong they are. */
+/**
+ * Skins change how your king and soldiers LOOK, never how strong they are.
+ * Earning them is slow on purpose. `paid` ones can't be earned at all: they are
+ * for real money only, and stay locked until there is a way to pay.
+ * Saves remember a skin by its place in this list, so only ever add at the end.
+ */
 export const SKINS = [
-  { id: 'royal',   name: 'Royal',     price: 0,    level: 1 },
-  { id: 'viking',  name: 'Viking',    price: 150,  level: 2 },
-  { id: 'chef',    name: 'Chef',      price: 250,  level: 3 },
-  { id: 'pirate',  name: 'Pirate',    price: 400,  level: 4 },
-  { id: 'wizard',  name: 'Wizard',    price: 600,  level: 6 },
-  { id: 'knight',  name: 'Iron Helm', price: 900,  level: 8 },
-  { id: 'ninja',   name: 'Ninja',     price: 1300, level: 10 },
-  { id: 'pumpkin', name: 'Pumpkin',   price: 1800, level: 13 },
-  { id: 'astro',   name: 'Astronaut', price: 2600, level: 16 },
-  { id: 'gold',    name: 'Midas',     price: 5000, level: 20 },
+  { id: 'royal',   name: 'Royal',     price: 0,     level: 1 },
+  { id: 'viking',  name: 'Viking',    price: 800,   level: 4 },
+  { id: 'chef',    name: 'Chef',      price: 2000,  level: 6 },
+  { id: 'pirate',  name: 'Pirate',    price: 4000,  level: 9 },
+  { id: 'wizard',  name: 'Wizard',    price: 7500,  level: 12 },
+  { id: 'knight',  name: 'Iron Helm', price: 12000, level: 16 },
+  { id: 'ninja',   name: 'Ninja',     paid: true },
+  { id: 'pumpkin', name: 'Pumpkin',   price: 20000, level: 20 },
+  { id: 'astro',   name: 'Astronaut', paid: true },
+  { id: 'gold',    name: 'Midas',     paid: true },
 ];
 
 /** Bought with coins, kept for ever. Never sold for real money. */
@@ -48,8 +54,9 @@ const int = (v, lo, hi) => (Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) 
 /** Turn whatever a browser claims to own into something safe to use. */
 export function cleanKit(raw) {
   const up = Array.isArray(raw?.up) ? raw.up : [];
+  const skin = int(raw?.skin, 0, SKINS.length - 1);
   return {
-    skin: int(raw?.skin, 0, SKINS.length - 1),
+    skin: SKINS[skin].paid ? 0 : skin,      // nobody can have bought one yet, so it's a false claim
     level: int(raw?.level, 1, MAX_LEVEL),
     up: Object.fromEntries(UPGRADES.map((u, i) => [u.id, int(up[i], 0, UPGRADE_MAX)])),
   };

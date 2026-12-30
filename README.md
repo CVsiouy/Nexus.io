@@ -12,7 +12,7 @@ whole army.
 |---|---|
 | Endless War | Always running. Join any time; the leaderboard is by XP. |
 | Last King Standing | 30 seconds to gather, one life each, and a storm that closes in. |
-| Castle War | 2 or 4 teams. Every castle held scores points; most after 5 minutes wins. |
+| Castle War | 2 or 4 teams. Every castle held scores points; most after 2½ minutes wins. |
 
 Bots fill empty places and are always marked as bots.
 

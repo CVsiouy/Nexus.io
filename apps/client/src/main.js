@@ -7,7 +7,7 @@ import { Profile } from './profile.js';
 import { openPlatform } from './platform.js';
 import { LocalGame, OnlineGame } from './net.js';
 import { css } from './colors.js';
-import { ROOM_CASTLE, ROOM_TEAM, CASTLES } from '@basewar/army-sim';
+import { CASTLES, CAPTURE_AGAIN, COIN, XP } from '@basewar/army-sim';
 
 const SERVER = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? 'ws://localhost:2567' : '');
 const $ = (id) => document.getElementById(id);
@@ -75,7 +75,7 @@ addEventListener('pagehide', () => { if (unsaved) profile.save(); });
 const who = (id) => (id === world.myId && !world.watching ? 'You' : world.roster[id]?.name ?? '?');
 
 function onEvent(e) {
-  const live = playing && !world.watching, mine = live && e.id === world.myId, m = world.mine;
+  const live = playing && !world.watching, mine = live && e.id === world.myId;
   switch (e.t) {
     case 'hit':
       view.puff(e.x, 24, e.y, 0xffc928, 10, 130);
@@ -84,21 +84,21 @@ function onEvent(e) {
     case 'castle': {
       view.castleTaken(e.c, world.sideColor(e.side));
       if (!live) break;
-      const ours = e.side === world.mySide;
+      const now = performance.now();
       if (mine) {
-        hud.toast('🏰 Castle captured!', `Room for ${world.team >= 0 ? `${ROOM_TEAM} more soldiers each` : `${ROOM_CASTLE} more soldiers`}, and it sends you troops and coins`, 'good');
-        hud.float(view, CASTLES[e.c].x, 130, CASTLES[e.c].y, '+10 🪙  +25 XP', '#ffe27a');
-      } else if (ours) hud.feed(`🏰 ${who(e.id)} took a castle for us`);
-      else if (e.from === world.mySide) hud.toast('Castle lost!', `${who(e.id)} took it`, 'bad');
+        // Taking the same one back at once earns nothing, so don't promise it.
+        const paid = now - (took[e.c] ?? -1e9) >= CAPTURE_AGAIN * 1000;
+        if (paid) took[e.c] = now;
+        hud.float(view, CASTLES[e.c].x, 130, CASTLES[e.c].y, paid ? `Castle captured  +${XP.capture} XP` : 'Castle captured', '#ffe27a');
+      } else if (world.team < 0 && e.from === world.mySide) hud.say('You lost a castle');
       break;
     }
     case 'pay':
       if (!live) break;
       hud.float(view, CASTLES[e.c].x, 130, CASTLES[e.c].y, `+${e.n}`, '#bfe0ff');
-      if (m) hud.float(view, m.x, 110, m.y, e.full ? '🏰 Army full' : `🏰 +${e.n} soldiers`, e.full ? '#ffe27a' : '#bfe0ff');
       break;
     case 'round':
-      if (live) { hud.toast(world.mode === 'last' ? 'Fight! One life only' : 'New round!', world.mode === 'last' ? 'Be the last king standing' : 'Hold castles to score', 'good'); waiting = true; }
+      if (live) { hud.say(world.mode === 'last' ? 'The battle has begun. One life only!' : 'New round. Hold castles to score!'); waiting = true; }
       break;
     case 'over':
       if (live) onOver(e);
@@ -112,10 +112,7 @@ function onEvent(e) {
 
 function onDeath(e, mine) {
   const iDid = e.by === world.myId;
-  if (e.n >= 60 || mine || iDid || world.mode === 'last') {
-    hud.feed(e.by >= 0 ? `👑 ${who(e.by)} toppled ${who(e.id)} (${e.n})` : `${who(e.id)} fell to the storm`);
-  }
-  if (iDid) { view.shake(0.9); hud.float(view, e.x, 60, e.y, 'KING TOPPLED! +5 🪙', '#ffe27a'); }
+  if (iDid) { view.shake(0.9); hud.float(view, e.x, 60, e.y, `KING TOPPLED! +${COIN.kill} 🪙`, '#ffe27a'); }
   if (!mine) return;
   waiting = true;
   input.enabled = false;
@@ -133,7 +130,7 @@ function onDeath(e, mine) {
 function onOver(e) {
   if (world.mode !== 'last') {
     const won = e.side === world.team;
-    hud.toast(`${TEAM_NAMES[e.side]} team wins!`, won ? 'Victory! +50 🪙  +100 XP' : 'Next round starts soon. +15 🪙', won ? 'good' : '', 9000);
+    hud.say(won ? `Victory! ${TEAM_NAMES[e.side]} team wins. +${COIN.teamWin} 🪙 +${XP.teamWin} XP` : `${TEAM_NAMES[e.side]} team wins. +${COIN.teamPlay} 🪙`, 10000);
     return;
   }
   if (e.side !== world.myId) return;         // the losers already have their screen
@@ -166,13 +163,14 @@ function showDeath({ title, stats }) {
   hud.mode('dead');
 }
 
-let alarmAt = 0;
+const took = {};                             // when each castle last paid me
+let alarmAt = -1e9;
 function warnAboutCastles() {
   // In team games castles change hands all the time; the map shows it well enough.
-  if (world.team >= 0 || performance.now() - alarmAt < 6000 || !world.me.alive) return;
+  if (world.team >= 0 || performance.now() - alarmAt < 15000 || !world.me.alive) return;
   if (world.castles.some((c) => c.owner === world.mySide && c.by >= 0 && c.by !== world.mySide && c.prog > 0.15)) {
     alarmAt = performance.now();
-    hud.toast('⚠️ Your castle is under attack', 'It is flashing on the map', 'bad', 2500);
+    hud.say('Your castle is under attack');
   }
 }
 
@@ -235,12 +233,12 @@ $('again').addEventListener('click', again);
 $('tomenu').addEventListener('click', toMenu);
 $('quit').addEventListener('click', toMenu);
 $('invite').addEventListener('click', async () => {
-  if (!game?.roomId) { hud.toast('You are playing offline', 'Invites need the server'); return; }
+  if (!game?.roomId) { hud.say('You are offline: invites need the server'); return; }
   const link = portal.invite({ room: game.roomId, mode: world.mode });
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'BaseWar.io', url: link });
-    else { await navigator.clipboard.writeText(link); hud.toast('Invite link copied', 'Send it to a friend to play in this arena', 'good'); }
-  } catch (err) { if (err?.name !== 'AbortError') hud.toast('Could not copy the link', link); }
+    else { await navigator.clipboard.writeText(link); hud.say('Invite link copied. Send it to a friend!'); }
+  } catch (err) { if (err?.name !== 'AbortError') hud.say(`Copy this link: ${link}`, 15000); }
 });
 addEventListener('keydown', (e) => {
   if ((e.code === 'Enter' || e.code === 'Space') && document.body.className === 'dead' && !$('again').disabled) { e.preventDefault(); again(); }
@@ -286,6 +284,7 @@ function firstHints() {
     ['Hit an enemy KING and his whole army scatters!', (t) => t > 6],
     ['Stand still and your army closes around you', (t) => t > 5],
     ['Stand by a castle to capture it: soldiers, coins, bigger army', (t) => t > 9 || world.castlesHeld() > 0],
+    ['Big armies slowly lose soldiers, so keep recruiting', (t) => t > 6],
   ];
   let i = 0, since = performance.now();
   hud.hint(steps[0][0]);

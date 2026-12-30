@@ -7,11 +7,11 @@ const shelf = (start) => { let v = start ?? null; return { getItem: () => v, set
 
 test('progress survives a reload', () => {
   const s = shelf(), p = new Profile(s);
-  p.earn(xpForLevel(5), 1000);
+  p.earn(xpForLevel(5), 1000 + upgradeCost(0));
   assert.equal(p.level, 5);
   assert.ok(p.takeSkin(1) && p.upgrade(0));
   const q = new Profile(s);
-  assert.equal(q.coins, 1000 - SKINS[1].price - upgradeCost(0));
+  assert.equal(q.coins, 1000 - SKINS[1].price);
   assert.deepEqual([q.skin, q.up[0], q.level, q.owned.has(1)], [1, 1, 5, true]);
   assert.deepEqual(q.kit().up[0], 1);
 });
@@ -19,15 +19,23 @@ test('progress survives a reload', () => {
 test('nothing is bought without the level and the coins', () => {
   const p = new Profile(shelf());
   p.earn(0, 1e6);
-  assert.equal(p.skinState(9), 'locked');
-  assert.equal(p.takeSkin(9), false);
+  assert.equal(p.skinState(7), 'locked');
+  assert.equal(p.takeSkin(7), false);
   p.coins = 5; p.xp = xpForLevel(50);
-  assert.equal(p.skinState(9), 'poor');
-  assert.equal(p.takeSkin(9), false);
+  assert.equal(p.skinState(7), 'poor');
+  assert.equal(p.takeSkin(7), false);
   assert.equal(p.upgrade(0), false);
   p.coins = 1e6;
   for (let i = 0; i < UPGRADE_MAX; i++) assert.ok(p.upgrade(0));
   assert.equal(p.upgrade(0), false, 'capped');
+});
+
+test('premium skins cannot be earned, or claimed by editing the save', () => {
+  const paid = SKINS.findIndex((s) => s.paid);
+  const p = new Profile(shelf(JSON.stringify({ xp: 1e9, coins: 1e9, owned: [paid, 1], skin: paid })));
+  assert.equal(p.skinState(paid), 'paid');
+  assert.equal(p.takeSkin(paid), false);
+  assert.deepEqual([p.skin, p.owned.has(paid), p.owned.has(1)], [0, false, true]);
 });
 
 test('damaged or hostile saves become a fresh start, not a crash', () => {

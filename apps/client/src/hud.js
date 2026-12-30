@@ -1,5 +1,5 @@
 import {
-  CARDS, CARD_AT, CASTLES, CASTLE_EVERY, CASTLE_SENDS, CHARGE_CD, ISLAND_R, ROOM_CASTLE, ROOM_TEAM, TEAM_NAMES, WORLD, STORM_START,
+  CARDS, CARD_AT, CASTLES, CASTLE_EVERY, CASTLE_SENDS, CHARGE_CD, COIN, ISLAND_R, ROOM_CASTLE, ROOM_TEAM, TEAM_NAMES, WORLD, STORM_START,
 } from '@basewar/army-sim';
 import { css, TEAM_COLORS, TEAM_TEXT } from './colors.js';
 
@@ -67,7 +67,7 @@ export class Hud {
       if (!l) { const el = node('div', 'lab place'); $('labels').append(el); this.labels.set(id, (l = { el, was: '' })); }
       l.el.style.transform = `translate(${p.x | 0}px,${p.y | 0}px) translate(-50%,-100%)`;
       const taking = k.by >= 0 && k.prog > 0;
-      const text = mine ? (taking ? '⚠️ Under attack!' : world.team >= 0 ? '🏰 Ours' : '🏰 Yours')
+      const text = mine ? (taking ? 'Under attack!' : world.team >= 0 ? '🏰 Ours' : '🏰 Yours')
         : k.by === world.mySide && taking ? 'Capturing...'
         : k.owner < 0 ? 'Stand here to capture' : 'Stand here to steal it';
       if (text !== l.was) l.el.textContent = l.was = text;
@@ -83,14 +83,6 @@ export class Hud {
     d.style.cssText = `left:${p.x | 0}px;top:${p.y | 0}px;color:${color}`;
     $('floats').append(d);
     setTimeout(() => d.remove(), 1500);
-  }
-
-  toast(text, more = '', kind = '', ms = 3200) {
-    const t = $('toast');
-    t.replaceChildren(text, node('small', '', more));
-    t.className = 'on ' + kind;
-    clearTimeout(this.toastT);
-    this.toastT = setTimeout(() => { t.className = kind; }, ms);
   }
 
   // ── The rest ───────────────────────────────────────────────────────────────
@@ -114,15 +106,15 @@ export class Hud {
   setIn(id, i, text) { const k = id + i; if (this.said[k] !== text) { this.said[k] = text; $(id).children[i].textContent = text; } }
 
   _castles(world) {
-    const held = world.castlesHeld(), team = world.team >= 0;
+    const held = world.castlesHeld(), team = world.team >= 0, every = ` every ${CASTLE_EVERY}s`;
     const key = `${held}|${team}`;
     if (this.said.castles === key) return;
     this.said.castles = key;
     const more = (team ? ROOM_TEAM : ROOM_CASTLE) * held;
-    $('castles').replaceChildren(node('b', '', `🏰 ${held} castle${held === 1 ? '' : 's'}`), node('div', '',
-      !held ? 'Capture one for soldiers, coins and a bigger army.'
-        : team ? `+${more} army room, coins and points for the team`
-        : `+${more} army room, +${held * CASTLE_SENDS} soldiers and +${held} 🪙 every ${CASTLE_EVERY}s`));
+    const lines = !held ? ['Capture one for soldiers, coins and a bigger army.']
+      : team ? [`+${more} army room`, `+${held * COIN.hold / 2} 🪙${every}`, 'Points for the team']
+      : [`+${more} army room`, `+${held * CASTLE_SENDS} soldiers${every}`, `+${held * COIN.hold} 🪙${every}`];
+    $('castles').replaceChildren(node('b', '', `🏰 ${held} castle${held === 1 ? '' : 's'}`), ...lines.map((t) => node('div', '', t)));
   }
 
   _round(world) {
@@ -190,11 +182,13 @@ export class Hud {
     });
   }
 
-  feed(text) {
-    $('feed').append(node('div', '', text));
-    while ($('feed').childElementCount > 4) $('feed').firstChild.remove();
-    const d = $('feed').lastChild;
-    setTimeout(() => d.remove(), 6000);
+  /** The one place for messages: plain white lines at the left, two at most. */
+  say(text, ms = 5000) {
+    const box = $('feed'), d = node('div', '', text);
+    for (const old of [...box.children]) if (old.textContent === text) old.remove();
+    box.append(d);
+    while (box.childElementCount > 2) box.firstChild.remove();
+    setTimeout(() => d.remove(), ms);
   }
 
   hint(text) { if (text) $('hint').textContent = text; $('hint').style.opacity = text ? 1 : 0; }

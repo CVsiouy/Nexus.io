@@ -61,11 +61,14 @@ export class Menu {
     const done = (ok) => { if (ok) { this.draw(); this.drawShop(); this.onChange(); } };
     box.className = this.tab;
     if (this.tab === 'skins') {
-      box.replaceChildren(...SKINS.map((s, i) => {
+      // The ones you can earn first, then the premium ones.
+      const order = SKINS.map((_, i) => i).sort((a, b) => !!SKINS[a].paid - !!SKINS[b].paid || a - b);
+      box.replaceChildren(...order.map((i) => {
+        const s = SKINS[i], price = `🪙 ${s.price?.toLocaleString()}`;
         const st = p.skinState(i), b = el('button', 'good ' + st), img = el('img');
         img.src = this.pictures[i]; img.alt = '';
-        b.append(img, el('b', '', s.name), el('span', '', { on: 'Wearing', owned: 'Wear', locked: `🔒 Level ${s.level}`, buy: `🪙 ${s.price}`, poor: `🪙 ${s.price}` }[st]));
-        b.disabled = st === 'on' || st === 'locked' || st === 'poor';
+        b.append(img, el('b', '', s.name), el('span', '', { on: 'Wearing', owned: 'Wear', locked: `🔒 Level ${s.level}`, buy: price, poor: price, paid: '💎 Coming soon' }[st]));
+        b.disabled = st === 'on' || st === 'locked' || st === 'poor' || st === 'paid';
         b.addEventListener('click', () => done(p.takeSkin(i)));
         return b;
       }));

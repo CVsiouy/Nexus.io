@@ -258,6 +258,8 @@ export class ArmySim {
     a.chargeCd = Math.max(0, a.chargeCd - dt);
     a.protectT = Math.max(0, a.protectT - dt);
     if (this.time - a.hurtAt > C.REGEN_DELAY) a.hp = Math.min(a.maxHp, a.hp + C.KING_REGEN * dt);
+    const loyal = a.room * C.DESERT_FROM;
+    if (a.n > loyal) a.n -= (a.n - loyal) * C.DESERT_RATE * dt;
     if (a.n > a.peak) a.peak = a.n;
   }
 
@@ -511,7 +513,6 @@ export class ArmySim {
     if (this.time - (c.paid[a.id] ?? -1e9) < CAPTURE_AGAIN) return;
     c.paid[a.id] = this.time;
     this._xp(a, XP.capture);
-    this._coins(a, COIN.capture);
   }
 
   /** A held castle sends soldiers and a coin. A team shares them out in turn. */
@@ -555,8 +556,8 @@ export class ArmySim {
     a.bot = true;
     a.name = BOT_NAMES[a.id % BOT_NAMES.length];
     a.brain = newBrain(this.rng);
-    // Bots wear the skins, so people see what there is to earn.
-    a.kit = cleanKit({ skin: this.rng() < 0.45 ? 0 : (this.rng() * SKINS.length) | 0 });
+    // Bots wear every skin, so people see what there is to earn or buy.
+    a.kit = { ...cleanKit(null), skin: this.rng() < 0.45 ? 0 : (this.rng() * SKINS.length) | 0 };
   }
 
   _spawn(a, first = false) {
