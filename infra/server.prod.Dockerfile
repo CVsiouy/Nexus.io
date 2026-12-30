@@ -23,7 +23,6 @@ WORKDIR /app
 
 # Manifests first, so `npm ci` is cached and only re-runs when a dependency changes.
 COPY package.json package-lock.json* ./
-COPY packages/sim/package.json      packages/sim/package.json
 COPY packages/protocol/package.json packages/protocol/package.json
 COPY packages/army-sim/package.json packages/army-sim/package.json
 COPY apps/server/package.json       apps/server/package.json
@@ -39,14 +38,12 @@ COPY apps/server/package.json       apps/server/package.json
 # workspace, so the bug only appeared the day the lockfile became clean.
 RUN npm ci --omit=dev \
       --workspace @basewar/server \
-      --workspace @basewar/sim \
       --workspace @basewar/protocol \
       --workspace @basewar/army-sim \
       --include-workspace-root \
  || npm install --omit=dev
 
 # Only what the server actually needs.
-COPY packages/sim      packages/sim
 COPY packages/protocol packages/protocol
 COPY packages/army-sim packages/army-sim
 COPY apps/server/src   apps/server/src

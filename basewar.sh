@@ -23,7 +23,6 @@ case "$(uname -s)" in
 esac
 
 DC="docker compose"
-DC_PLAY="docker compose -f docker-compose.playtest.yml"
 DC_PROD="docker compose -f docker-compose.prod.yml --env-file infra/.env"
 NODE_IMG="node:20-alpine"
 
@@ -57,18 +56,13 @@ usage() {
     $me status           What's running
 
   TESTING
-    $me test             Everything: units + protocol + live match
-    $me test:unit        Simulation + client (56 tests, no server needed)
-    $me test:protocol    Command validator + binary codec (20 tests)
-    $me test:live        Two real clients in one match (27 checks)
-
-  PERFORMANCE
-    $me loadtest [rooms] How many matches fit on one CPU core
-    $me bandwidth        KB/s per player — this is your hosting bill
+    $me test             Everything: rules, page, server and a live match
+    $me test:unit        Rules, page and server only
+    $me test:live        Real connections to the running server
+    $me loadtest         How many full arenas fit on one processor core
 
   PLAYTEST WITH FRIENDS
     $me playtest         Public link to share. Friends anywhere can join.
-    $me analyse          What actually happened — snowball check, feedback
 
   PRODUCTION
     $me deploy           Deploy to your server (needs infra/.env)
@@ -111,43 +105,21 @@ case "$cmd" in
   status) $DC ps ;;
 
   # ── Testing ──────────────────────────────────────────────────────────────
-  test)
-    say "Simulation + client"
-    in_node "$NODE_IMG" npm test
-    say "Protocol + binary codec"
+  test|test:unit)
     need_server
-    $DC exec -T server npx tsx --test test/protocol.test.ts test/snapshot.test.ts
-    say "Live: two clients, one match"
-    $DC exec -T server npx tsx test/integration.mjs
-    ;;
-
-  test:unit)     in_node "$NODE_IMG" npm test ;;
-  test:protocol) need_server; $DC exec -T server npx tsx --test test/protocol.test.ts test/snapshot.test.ts ;;
-  test:live)     need_server; $DC exec -T server npx tsx test/integration.mjs ;;
-
-  # ── Performance ──────────────────────────────────────────────────────────
-  loadtest)
-    rooms="${1:-20}"
-    say "Measuring capacity with $rooms matches (warming up to a late-game state)"
-    in_node -e "ROOMS=$rooms" -e WARMUP_SEC=900 "$NODE_IMG" node apps/loadtest/src/rooms.mjs
-    ;;
-
-  bandwidth)
-    need_server
-    say "Measuring bytes per player (takes ~2.5 minutes)"
-    $DC exec -T -e WARMUP_SEC=150 server npx tsx test/bandwidth.mjs
-    ;;
+    say "Rules, page and server"
+    $DC exec -T server sh -c "cd /app && npx tsx --test packages/army-sim/test/*.test.js apps/client/test/*.test.js apps/server/test/*.test.ts"
+    [ "$cmd" = test ] || exit 0
+    say "Live: real connections"
+    $DC exec -T server npx tsx test/armyLive.mjs ;;
+  test:live)  need_server; $DC exec -T server npx tsx test/armyLive.mjs ;;
+  loadtest)   need_server; $DC exec -T server sh -c "cd /app && npx tsx apps/loadtest/src/army.mjs" ;;
 
   # ── Playtest ─────────────────────────────────────────────────────────────
   playtest)
     # Invoked via `bash` rather than directly: Windows checkouts often lose the
     # executable bit, and "Permission denied" here would be baffling.
     exec bash ./infra/playtest.sh ;;
-
-  analyse|analyze)
-    [ -f data/matches.jsonl ] || die "No match data yet. Run ./basewar.sh playtest and finish a match."
-    $DC_PLAY run --rm -T server node ../loadtest/src/analyse.mjs
-    ;;
 
   # ── Production ───────────────────────────────────────────────────────────
   deploy)     exec bash ./infra/deploy.sh ;;
@@ -174,7 +146,7 @@ case "$cmd" in
     curl -s http://localhost:2567/health && echo || die "No response. Is it running? ./basewar.sh dev" ;;
 
   metrics)
-    curl -s http://localhost:2567/metrics | grep -E '^basewar_(rooms|players|bots|commands|joins|room_errors|snapshot|matches)' \
+    curl -s http://localhost:2567/metrics | grep -E '^basewar_(rooms|players|bots|commands|joins|room_errors|snapshot|disconnects)' \
       || die "No response. Is it running? ./basewar.sh dev" ;;
 
   # ── Recovery ─────────────────────────────────────────────────────────────

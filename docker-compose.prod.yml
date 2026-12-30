@@ -58,7 +58,6 @@ services:
       # Which website may connect. Without this, anyone can host a copy of the
       # client and spend your bandwidth.
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS is required in production}
-      - SENTRY_DSN=${SENTRY_DSN:-}
     deploy:
       resources:
         limits:
@@ -69,11 +68,8 @@ services:
     logging:
       driver: json-file
       options: { max-size: "50m", max-file: "5" }
-    # Give in-progress matches time to finish on shutdown rather than cutting
-    # eight people off. Matches are capped at 20 minutes; this waits 2 for the
-    # graceful drain, which is enough for the server to stop accepting joins
-    # and close cleanly.
-    stop_grace_period: 2m
+    # Arenas never end, so there is nothing to wait for: say goodbye and go.
+    stop_grace_period: 20s
 
 volumes:
   caddy_data:

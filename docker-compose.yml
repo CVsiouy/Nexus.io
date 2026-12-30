@@ -5,8 +5,8 @@
 services:
 
   # ── FRONTEND ──────────────────────────────────────────────────────────────
-  # The website: PixiJS rendering, the HUD, mouse and keyboard. Contains no
-  # game rules whatsoever — it can only draw, and ask the backend for things.
+  # The website: 3D drawing, menus, mouse and touch. It also carries a copy of
+  # the rules for the battle behind the menu and for playing offline.
   client:
     build:
       context: .
@@ -17,7 +17,7 @@ services:
       - ./packages:/app/packages
       - ./apps/client/src:/app/apps/client/src
       - ./apps/client/index.html:/app/apps/client/index.html
-      - ./apps/client/king:/app/apps/client/king
+      - ./apps/client/public:/app/apps/client/public
       - ./apps/client/vite.config.js:/app/apps/client/vite.config.js
       # Anonymous volumes keep the container's installed node_modules, so the
       # host directory doesn't shadow them with empty folders.
@@ -34,7 +34,7 @@ services:
       - server
 
   # ── BACKEND ───────────────────────────────────────────────────────────────
-  # The authority. Runs matches, decides all combat, economy and levelling.
+  # The authority. Runs the arenas and decides everything that happens in them.
   # Never trusts anything a browser says.
   server:
     build:
@@ -46,6 +46,10 @@ services:
       - ./packages:/app/packages
       - ./apps/server/src:/app/apps/server/src
       - ./apps/server/test:/app/apps/server/test
+      # So every test can run in this one container.
+      - ./apps/client/src:/app/apps/client/src:ro
+      - ./apps/client/test:/app/apps/client/test:ro
+      - ./apps/loadtest/src:/app/apps/loadtest/src:ro
       - /app/node_modules
       - /app/apps/server/node_modules
     environment:

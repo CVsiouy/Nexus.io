@@ -4,8 +4,7 @@ This is the runbook for putting BaseWar.io on the internet. Everything technical
 is already built; what remains needs **your** accounts, a domain, and one
 decision. Follow it in order.
 
-Every term is explained. If something is unfamiliar, check the glossary in
-[MULTIPLAYER_PLAN.md](MULTIPLAYER_PLAN.md) §1.
+Every term is explained as it comes up.
 
 > **This project is already live.** The steps below are a generic guide with
 > placeholders (`eu1.yourdomain.com`, a `basewar` user, Hetzner). The real
@@ -59,14 +58,14 @@ because it changes which company you rent from:
 
 **Do not use AWS or Google Cloud.** At 10,000 players you send ~52 TB/month.
 Hetzner charges roughly €50 for that; AWS charges about **$5,700**. Same game,
-same code. See MULTIPLAYER_PLAN.md §10.2.
+same code.
 
 ### What to buy
 
 - **A domain name** (~$10/year — Namecheap, Cloudflare Registrar, Porkbun)
 - **One server.** To start: Hetzner **CPX31** (4 vCPU, 8 GB, ~€14/month). That
   is comfortably enough for the first several hundred players — the load test
-  measured ~296 matches per core.
+  measured ~40 full arenas per core.
 
 ---
 
@@ -270,12 +269,11 @@ TAG=v3 ./infra/deploy.sh
 docker compose -f docker-compose.prod.yml --env-file infra/.env down
 ```
 
-### Deploys don't kick anyone out
+### What players see during a deploy
 
-Matches are capped at 20 minutes and the server drains gracefully: on a deploy
-it stops accepting new players and lets running matches finish. New matches go
-to the new version. Nobody is cut off mid-game — that falls out of the match
-time limit for free.
+Arenas never end, so everyone is let go at once. Their browser keeps the game
+running against bots, then puts them back online at their next life. Anyone in
+a team round or a Last King battle loses that round.
 
 ---
 
@@ -365,8 +363,6 @@ happens, a second server is money spent on nothing.
 | Server — Hetzner CPX31 | **€14** |
 | Domain | ~$1 |
 | Monitoring — Grafana Cloud free tier | **$0** |
-| Errors — Sentry free tier | **$0** |
 | **Total** | **≈ $17/month** |
 
-At 10,000 concurrent players this grows to roughly $1,000–1,500/month — see
-MULTIPLAYER_PLAN.md §12, which now uses measured figures rather than estimates.
+At 10,000 concurrent players this grows to roughly $1,000–1,500/month.

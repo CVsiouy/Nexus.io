@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ArmySim, cleanName } from '../ArmySim.js';
 import * as C from '../constants.js';
+import { stepKing } from '../movement.js';
+import { cleanKit, levelOf, xpForLevel, SKINS, MAX_LEVEL } from '../progress.js';
 
 /** Two chosen armies face to face, everyone else removed. */
 function duel(n1, n2, gap = 0, seed = 7) {
@@ -13,6 +15,7 @@ function duel(n1, n2, gap = 0, seed = 7) {
     Object.assign(k, { bot: false, n, x, y: 1800, ax: x, ay: 1800, protectT: 0, move: 0, alive: true });
     k.r = 16 + 9 * Math.sqrt(n);
   }
+  s.castles0 = s.castles;
   s.castles = [];
   return { s, a, b };
 }
@@ -89,11 +92,17 @@ test('charging costs soldiers and has a cooldown', () => {
 
 test('castles are captured, pay out, and are lost on death', () => {
   const { s, a } = duel(20, 8, 3000);
-  s.castles = [{ id: 0, x: 1800, y: 1800, owner: -1, by: -1, prog: 0 }];
+  s.castles = [{ ...s.castles0[0], x: 1800, y: 1800 }];
   run(s, C.CASTLE_TIME + 0.2);
   assert.equal(s.castles[0].owner, a.id);
-  const n = a.n; run(s, 10);
-  assert.ok(a.n > n + 2, 'income');
+  assert.ok(a.bankCoins >= 10, 'capturing pays coins');
+  const n = a.n, coins = a.bankCoins, room = s.room(a);
+  assert.equal(room, C.ROOM_BASE + C.ROOM_CASTLE, 'a castle makes room for more');
+  s.events = [];
+  run(s, 13);
+  assert.ok(a.n >= n + 2 * C.CASTLE_SENDS, 'soldiers arrive');
+  assert.equal(a.bankCoins, coins + 2, 'and coins');
+  assert.equal(s.events.filter((e) => e.t === 'pay' && e.to === a.id).length, 2, 'and the player is told');
   a.hp = -99; s.step();
   assert.equal(s.castles[0].owner, -1);
 });
@@ -160,4 +169,100 @@ test('five minutes of bots: numbers stay sane', () => {
     assert.ok(a.n >= 0 && a.hp > 0);
   }
   assert.ok(s.pickups.count <= C.MAX_PICKUPS);
+});
+
+test('armies never shrink by themselves, and stop growing when full', () => {
+  const { s, a } = duel(300, 8, 3000);
+  run(s, 30);
+  assert.equal(a.n, 300);
+  const xp = a.score;
+  s._recruit(a, 10);
+  assert.equal(a.n, 300, 'no room');
+  assert.equal(a.score, xp + 10, 'but still XP');
+});
+
+test('XP counts recruits, fighting and king kills', () => {
+  const { s, a, b } = duel(50, 40, 60);
+  a.hp = b.hp = 1e9; a.maxHp = b.maxHp = 1e9;
+  run(s, 2);
+  assert.ok(a.score > 1 && b.score > 1, 'both learn from fighting');
+  const before = a.score;
+  b.hp = -1; b.hurtBy = a.id; s.step();
+  assert.ok(a.score >= before + 25);
+});
+
+test('a slightly early charge is allowed but not free, and goes where asked', () => {
+  const { s, a } = duel(50, 8, 3000);
+  a.chargeCd = 0.2; a.dir = 0;
+  s.input(a.id, { angle: 2, move: 0, charge: true });
+  assert.ok(a.chargeT > 0 && Math.abs(a.dir - 2) < 1e-9);
+  assert.ok(Math.abs(a.chargeCd - (C.CHARGE_CD + 0.2)) < 1e-9);
+});
+
+test('a dash covers the same ground at any frame rate', () => {
+  const far = (dt) => { const a = { x: 2600, y: 2600, vx: 0, vy: 0, dir: 0, angle: 0, move: 1, n: 50, chargeT: C.CHARGE_TIME }; for (let t = 0; t < 1 - 1e-9; t += dt) stepKing(a, dt); return a.x; };
+  assert.ok(Math.abs(far(1 / 20) - far(1 / 60)) < 0.5, `${far(1 / 20)} vs ${far(1 / 60)}`);
+});
+
+test('last king standing: gathers, starts fresh, ends with one winner', () => {
+  const s = new ArmySim({ seed: 5, mode: 'last', wait: 3 });
+  const me = s.join('me', 'Me');
+  run(s, 2.5);
+  assert.equal(s.phase, 'wait');
+  assert.ok(s.armies.every((a) => a.alive), 'nobody dies while waiting');
+  run(s, 1);
+  assert.equal(s.phase, 'play');
+  assert.equal(s.join('late', 'x'), null, 'no late entry');
+  me.move = 0;
+  let deaths = 0;
+  run(s, 300, () => { deaths += s.drainEvents().filter((e) => e.t === 'death').length; });
+  assert.equal(s.phase, 'over', `still ${s.armies.filter((a) => a.alive).length} alive`);
+  assert.equal(s.armies.filter((a) => a.alive).length, 1);
+  assert.equal(new Set(s.armies.map((a) => a.place)).size, s.armies.length, 'everyone has their own place');
+  assert.ok(!me.alive && s.respawn(me.id) === false, 'one life');
+  assert.ok(me.bankCoins >= 5);
+});
+
+test('last king standing ends if the runner-up quits', () => {
+  const s = new ArmySim({ seed: 5, mode: 'last', wait: 0.1, armies: 2 });
+  const a = s.join('a', 'A'), b = s.join('b', 'B');
+  run(s, 3.2);
+  assert.equal(s.phase, 'play');
+  s.leave(b.id);
+  assert.equal(s.phase, 'over');
+  assert.equal(s.winner, a.side);
+});
+
+for (const mode of ['team2', 'team4']) test(`${mode}: friends don't fight, castles score, rounds repeat`, () => {
+  const s = new ArmySim({ seed: 9, mode });
+  const people = Array.from({ length: s.teams }, (_, i) => s.join('p' + i, 'P'));
+  assert.equal(new Set(people.map((p) => p.team)).size, s.teams, 'people are spread over the teams');
+  const [a, b] = s.armies.filter((x) => x.team === 0);
+  Object.assign(b, { x: a.x, y: a.y, ax: a.x, ay: a.y, protectT: 0 }); a.protectT = 0;
+  const hp = b.hp; s.step(); assert.equal(b.hp, hp);
+  run(s, 290);
+  assert.ok(s.points.every((p) => p > 0), s.points.join());
+  run(s, 12);
+  assert.equal(s.phase, 'over');
+  assert.equal(s.points[s.winner], Math.max(...s.points));
+  assert.ok(s.drainEvents().some((e) => e.t === 'over'));
+  run(s, 13);
+  assert.equal(s.phase, 'play');
+  assert.ok(s.points.every((p) => p < 10) && people.every((p) => p.alive), 'a fresh round for everyone');
+});
+
+test('claims from a browser are cut down to size', () => {
+  const k = cleanKit({ skin: 999, level: 1e9, up: [99, -5, 2.5, 'x', null, 5] });
+  assert.equal(k.skin, SKINS.length - 1);
+  assert.equal(k.level, MAX_LEVEL);
+  assert.deepEqual(Object.values(k.up), [5, 0, 0, 0, 0, 5]);
+  for (const junk of [null, 5, 'x', [], { up: {} }]) assert.equal(cleanKit(junk).skin, 0);
+  const s = new ArmySim({ seed: 1 });
+  const a = s.join('x', 'x', { up: [99, 99, 99, 99, 99, 99] });
+  assert.ok(a.maxHp <= 120 && a.n <= C.START_ARMY + 5 && a.boost <= 1.0501);
+});
+
+test('levels need more XP each time', () => {
+  assert.equal(levelOf(0), 1);
+  for (let l = 1; l < 40; l++) { assert.equal(levelOf(xpForLevel(l)), l); assert.ok(xpForLevel(l + 1) > xpForLevel(l)); }
 });

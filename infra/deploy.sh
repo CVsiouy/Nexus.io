@@ -8,8 +8,8 @@
 # stack — refusing to proceed if anything is wrong, because a deploy that fails
 # halfway is worse than one that never started.
 #
-# Safe to re-run: it replaces the running server with the new build. In-progress
-# matches drain rather than being cut off (see stop_grace_period).
+# Safe to re-run: it replaces the running server with the new build. Anyone
+# playing carries on against bots for a moment, then rejoins the new version.
 
 set -euo pipefail
 
@@ -42,22 +42,26 @@ case "$ALLOWED_ORIGINS" in
   *) die "ALLOWED_ORIGINS should start with https:// (got: $ALLOWED_ORIGINS)" ;;
 esac
 
-# ── 2. Tests ────────────────────────────────────────────────────────────────
-# Deploying code that fails its own tests is never the right call. Set
-# SKIP_TESTS=1 only when you already know why.
+# ── 2. Build ────────────────────────────────────────────────────────────────
+say "Building the server image"
+$COMPOSE build server
+ok "image built"
+
+# ── 3. Tests ────────────────────────────────────────────────────────────────
+# Run inside the image just built, so what is tested is what will run. Nothing
+# has been replaced yet: a failure here leaves the live game untouched.
 if [ "${SKIP_TESTS:-0}" != "1" ]; then
   say "Running tests"
-  docker run --rm -v "$PWD":/app -w /app node:20-alpine npm test \
+  docker run --rm -w /app \
+    -v "$PWD/packages:/app/packages:ro" -v "$PWD/apps/client:/app/apps/client:ro" \
+    -v "$PWD/apps/server/test:/app/apps/server/test:ro" \
+    "basewar-server:${TAG:-latest}" \
+    sh -c "npx tsx --test packages/army-sim/test/*.test.js apps/client/test/*.test.js apps/server/test/*.test.ts" \
     || die "Tests failed. Fix them, or set SKIP_TESTS=1 if you know what you are doing."
   ok "tests pass"
 else
   printf '  \033[33m!\033[0m skipping tests (SKIP_TESTS=1)\n'
 fi
-
-# ── 3. Build ────────────────────────────────────────────────────────────────
-say "Building the server image"
-$COMPOSE build server
-ok "image built"
 
 # ── 4. Frontend ─────────────────────────────────────────────────────────────
 # Only needed when self-hosting the frontend. With Cloudflare Pages this is a

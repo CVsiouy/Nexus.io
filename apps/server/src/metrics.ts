@@ -68,18 +68,11 @@ export const botsActive = new Gauge({
 
 /**
  * Bytes of snapshot sent. Divide by players to get per-player bandwidth — the
- * number that decides the hosting bill (see §12 of MULTIPLAYER_PLAN.md).
+ * number that decides the hosting bill.
  */
 export const snapshotBytes = new Counter({
   name: 'basewar_snapshot_bytes_total',
   help: 'Total snapshot bytes broadcast',
-  registers: [registry],
-});
-
-export const snapshotsSent = new Counter({
-  name: 'basewar_snapshots_total',
-  help: 'Snapshots broadcast, by kind',
-  labelNames: ['kind'] as const,
   registers: [registry],
 });
 
@@ -97,13 +90,6 @@ export const commands = new Counter({
 export const roomErrors = new Counter({
   name: 'basewar_room_errors_total',
   help: 'Simulation ticks that threw. Should be zero.',
-  registers: [registry],
-});
-
-export const matchesCompleted = new Counter({
-  name: 'basewar_matches_completed_total',
-  help: 'Matches that finished, by how they ended',
-  labelNames: ['reason'] as const,   // lastStanding | timeLimit
   registers: [registry],
 });
 

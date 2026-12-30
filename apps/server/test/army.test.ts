@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error plain JavaScript
 import { ArmySim } from '@basewar/army-sim';
-import { Viewer, encodeArmy, decodeArmy, readInput, viewRadius } from '@basewar/protocol';
+import { Viewer, encodeArmy, decodeArmy, readInput, rosterOf, viewRadius } from '@basewar/protocol';
 import { originAllowed } from '../src/config.js';
 
 /** Replays snapshots the way a browser does, to check it ends up with the truth. */
@@ -38,6 +38,33 @@ test('what the browser rebuilds matches the server exactly', () => {
   assert.equal(last.castles.length, 9);
 });
 
+test('round, teams and rewards reach the browser intact', () => {
+  const sim = new ArmySim({ seed: 5, mode: 'team4' });
+  const me = sim.join('s', 'Me', { skin: 3, level: 12, up: [1, 5, 0, 0, 0, 0] });
+  sim.input(me.id, { angle: 1, move: 1, charge: false, seq: 77 });
+  const { last } = follow(sim, me.id, 120);
+  assert.equal(last.round.phase, 'play');
+  assert.ok(Math.abs(last.round.left - sim.phaseT) < 0.11);
+  assert.deepEqual(last.round.points, sim.points.map((p: number) => Math.round(p)));
+  assert.equal(last.me.seq, 77);
+  assert.equal(last.me.bankXp, Math.floor(me.bankXp));
+  assert.equal(last.me.bankCoins, Math.floor(me.bankCoins));
+  assert.ok(Math.abs(last.me.boost - me.boost) < 0.002);
+  const r = rosterOf(sim)[me.id];
+  assert.deepEqual([r.team, r.skin, r.level], [me.team, 3, 12]);
+});
+
+test('someone who is out watches whoever is left', () => {
+  const sim = new ArmySim({ seed: 5, mode: 'last', wait: 1 });
+  const me = sim.join('s', 'Me');
+  for (let i = 0; i < 40; i++) sim.step();
+  me.protectT = 0; me.hp = -1; sim.step();
+  const { last } = follow(sim, me.id, 20);
+  assert.equal(last.me.alive, false);
+  assert.notEqual(last.me.eye, me.id);
+  assert.ok(last.armies.some((a: any) => a.id === last.me.eye), 'and can see them');
+});
+
 test('traffic per player stays under 8 KB/s', () => {
   const sim = new ArmySim({ seed: 9 });
   const me = sim.join('s', 'Me');
@@ -47,11 +74,11 @@ test('traffic per player stays under 8 KB/s', () => {
 });
 
 test('nonsense steering is refused', () => {
-  for (const bad of [null, 5, 'x', [], [1, 1], [NaN, 1, 0], [Infinity, 1, 0], ['1', 1, 0], [1, NaN, 0], [1e9, 1, 0], { 0: 1 }]) {
+  for (const bad of [null, 5, 'x', [], [1, 1, 0], [NaN, 1, 0, 1], [Infinity, 1, 0, 1], ['1', 1, 0, 1], [1, NaN, 0, 1], [1e9, 1, 0, 1], [1, 1, 0, 'x'], [1, 1, 0, 256], [1, 1, 0, 1.5], { 0: 1 }]) {
     assert.equal(readInput(bad), null, JSON.stringify(bad));
   }
-  assert.deepEqual(readInput([1, 99, 1]), { angle: 1, move: 1, charge: true });
-  assert.deepEqual(readInput([1, -5, 'yes']), { angle: 1, move: 0, charge: false });
+  assert.deepEqual(readInput([1, 99, 1, 9]), { angle: 1, move: 1, charge: true, seq: 9 });
+  assert.deepEqual(readInput([1, -5, 'yes', 0]), { angle: 1, move: 0, charge: false, seq: 0 });
 });
 
 test('website allow-list, including portal sub-addresses', () => {

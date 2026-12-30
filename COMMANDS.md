@@ -111,72 +111,22 @@ docker compose ps
 
 ## Testing
 
-### Everything
+The game must be running first (`./basewar.sh dev`): the tests run inside the
+server's container, which already has everything they need.
 
-**Shortcut:** `./basewar.sh test` — runs all three suites below in order.
+| What | Shortcut |
+|---|---|
+| Everything | `./basewar.sh test` |
+| Rules, page and server | `./basewar.sh test:unit` |
+| Real connections to the running server | `./basewar.sh test:live` |
+| How many full arenas fit on one processor core | `./basewar.sh loadtest` |
 
-### Simulation + client (server not needed)
-
-**Normally:** `npm test`
-
-**You type:**
-```bash
-MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/app -w /app node:20-alpine npm test
-```
-**Shortcut:** `./basewar.sh test:unit`
-
-This spins up a throwaway container (`--rm` deletes it afterwards), mounts your
-code at `/app`, and runs the tests. Nothing is installed on your machine.
-
-### Protocol + binary codec (20 tests, TypeScript)
+Two more, for anyone changing the numbers in `packages/army-sim/constants.js`:
 
 ```bash
-docker compose exec server npx tsx --test test/protocol.test.ts test/snapshot.test.ts
+docker compose exec server node /app/packages/army-sim/tools/balance.mjs    # are battles fair?
+docker compose exec server node /app/packages/army-sim/tools/newcomer.mjs   # how long does a beginner last?
 ```
-**Shortcut:** `./basewar.sh test:protocol`
-
-These run *inside the already-running server container*, which is why they need
-`./basewar.sh dev` first — that container has the TypeScript runner.
-
-### Live: two real clients in one match (26 checks)
-
-```bash
-docker compose exec server npx tsx test/integration.mjs
-```
-**Shortcut:** `./basewar.sh test:live`
-
-### Play one match to the end
-
-```bash
-docker compose exec server node test/oneMatch.mjs
-```
-
-Useful with a short match limit to check telemetry is being written.
-
----
-
-## Performance
-
-### How many matches fit on one CPU core
-
-```bash
-MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/app -w /app \
-  -e ROOMS=20 -e WARMUP_SEC=900 node:20-alpine node apps/loadtest/src/rooms.mjs
-```
-**Shortcut:** `./basewar.sh loadtest` (or `./basewar.sh loadtest 50`)
-
-`WARMUP_SEC=900` fast-forwards 15 minutes of game time first, so it measures a
-busy late-game match rather than a nearly empty one. Last measured: **296
-matches per core**.
-
-### Bandwidth per player — this is your hosting bill
-
-```bash
-docker compose exec -e WARMUP_SEC=150 server npx tsx test/bandwidth.mjs
-```
-**Shortcut:** `./basewar.sh bandwidth`
-
-Takes ~2.5 minutes. Last measured: **6.5 KB/s per player**.
 
 ---
 
@@ -190,17 +140,8 @@ Takes ~2.5 minutes. Last measured: **6.5 KB/s per player**.
 **Shortcut:** `./basewar.sh playtest`
 
 Prints a link. Send it on WhatsApp — friends anywhere can open it in a browser.
-Ctrl-C stops everything and the link dies. See [PLAYTEST.md](PLAYTEST.md).
-
-### See what actually happened afterwards
-
-```bash
-docker compose -f docker-compose.playtest.yml run --rm server node ../loadtest/src/analyse.mjs
-```
-**Shortcut:** `./basewar.sh analyse`
-
-Reads `data/matches.jsonl` and reports the snowball check, match lengths,
-spectating time, and player feedback.
+Ctrl-C stops everything and the link dies. The server's
+logs show how many lives each person played ("player left").
 
 ---
 
@@ -331,9 +272,7 @@ git log --oneline -10
 | Run all tests | `./basewar.sh test` |
 | See the logs | `./basewar.sh logs` |
 | Restart after a server edit | `./basewar.sh restart` |
-| Check bandwidth cost | `./basewar.sh bandwidth` |
 | Check server capacity | `./basewar.sh loadtest` |
-| Review a playtest | `./basewar.sh analyse` |
 | Fix a broken build | `./basewar.sh reset` |
 | Deploy for real | `./basewar.sh deploy` |
 | Build the itch.io zip | `./basewar.sh itch` |

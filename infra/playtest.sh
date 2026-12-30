@@ -24,8 +24,6 @@ die() { printf '\n\033[1;31m✗ %s\033[0m\n\n' "$1" >&2; exit 1; }
 cleanup() {
   printf '\n\033[1;36m▸ Shutting down the playtest\033[0m\n'
   $COMPOSE down --remove-orphans >/dev/null 2>&1 || true
-  printf '  Telemetry kept in ./data — analyse it with:\n'
-  printf '    docker compose -f docker-compose.playtest.yml run --rm server node ../loadtest/src/analyse.mjs\n\n'
 }
 trap cleanup EXIT INT TERM
 
@@ -62,8 +60,6 @@ ok "website running"
 
 say "Opening a public address for it"
 CLIENT_URL=$(wait_for_tunnel tunnel-client "website")
-# The new King + Army game lives at /king/; the bare address is the old game.
-CLIENT_URL="$CLIENT_URL/king/"
 ok "$CLIENT_URL"
 
 # ── 3. Check it actually works before telling anyone ────────────────────────

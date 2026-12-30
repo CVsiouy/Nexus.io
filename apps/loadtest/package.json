@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Measures how many matches one CPU core can run. Turns the capacity estimates in MULTIPLAYER_PLAN.md into measured numbers.",
+  "description": "Measures how many full arenas one processor core can run.",
   "scripts": {
-    "rooms": "node src/rooms.mjs"
+    "army": "tsx src/army.mjs"
   }
 }

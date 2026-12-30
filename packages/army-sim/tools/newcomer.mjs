@@ -34,11 +34,12 @@ function skilled(s, me) {
 }
 const q = (a, p) => a.sort((x, y) => x - y)[Math.floor(a.length * p)];
 for (const [label, brain] of [['beginner', beginner], ['skilled', skilled]]) {
-  const lived = [], peak = [], kills = [], first = [];
+  const lived = [], peak = [], kills = [], score = [];
+  let coins = 0, xp = 0, secs = 0;
   for (let seed = 1; lived.length < LIVES; seed++) {
     const s = new ArmySim({ seed: seed * 31 });
     for (let i = 0; i < 1200; i++) s.step();
-    const me = s.join('x', 'x');
+    const me = s.join('x', 'x'), t0 = s.time;
     for (let i = 0, lives = 0; lives < 5 && i < 20 * 900; i++) {
       if (!me.alive) { if (s.respawn(me.id)) lives++; }
       else if (i % 4 === 0) {
@@ -47,8 +48,9 @@ for (const [label, brain] of [['beginner', beginner], ['skilled', skilled]]) {
         if (me.offers.length) s.pickCard(me.id, 0);
       }
       s.step();
-      for (const e of s.drainEvents()) if (e.t === 'death' && e.id === me.id) { lived.push(e.lived); peak.push(e.peak); kills.push(e.kills); }
+      for (const e of s.drainEvents()) if (e.t === 'death' && e.id === me.id) { lived.push(e.lived); peak.push(e.peak); kills.push(e.kills); score.push(e.score); }
     }
+    coins += me.bankCoins; xp += me.bankXp; secs += s.time - t0;
   }
-  console.log(`${label.padEnd(9)} life p10/50/90 ${q(lived, .1)}/${q(lived, .5)}/${q(lived, .9)} s   peak army ${q(peak, .5)} (best ${q(peak, .99)})   kings toppled per life ${(kills.reduce((a, b) => a + b, 0) / kills.length).toFixed(1)}`);
+  console.log(`${label.padEnd(9)} life p10/50/90 ${q(lived, .1)}/${q(lived, .5)}/${q(lived, .9)} s   peak army ${q(peak, .5)} (best ${q(peak, .99)})   kings toppled per life ${(kills.reduce((a, b) => a + b, 0) / kills.length).toFixed(1)}   xp per life ${q(score, .5)}   per minute: ${(coins / secs * 60).toFixed(0)} coins, ${(xp / secs * 60).toFixed(0)} xp`);
 }

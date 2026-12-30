@@ -45,11 +45,17 @@ export function thinkBot(sim, me, dt) {
 
   if (me.offers.length) sim.pickCard(me.id, (sim.rng() * me.offers[0].length) | 0);
 
+  // The storm beats every other concern.
+  if (sim.zone < C.ISLAND_R) {
+    const out = Math.hypot(me.x - C.CENTER, me.y - C.CENTER);
+    if (out > sim.zone - 130) return steer(sim, me, Math.atan2(C.CENTER - me.y, C.CENTER - me.x) + (b.sharp - 0.5) * 0.5, 1, false);
+  }
+
   let fx = 0, fy = 0, fear = 0;
   let prey = null, preyScore = 0;
 
   for (const e of sim.armies) {
-    if (e === me || !e.alive || e.protectT > 0) continue;
+    if (e.side === me.side || !e.alive || e.protectT > 0) continue;
     const dx = e.ax - me.x, dy = e.ay - me.y;
     const gap = Math.hypot(dx, dy) - e.r;
     if (gap > 750) continue;
@@ -99,15 +105,17 @@ export function thinkBot(sim, me, dt) {
   }
 
   // A castle worth walking to?
+  const team = sim.teams > 0, full = me.n >= sim.room(me) - 2;
   if (me.n > 14) {
-    let goal = null, best = 1000;
+    let goal = null, best = team || full ? 2600 : 1000;
     for (const c of sim.castles) {
-      if (c.owner === me.id) continue;
-      const d = Math.hypot(c.x - me.x, c.y - me.y);
+      if (c.owner === me.side || Math.hypot(c.x - C.CENTER, c.y - C.CENTER) > sim.zone - 200) continue;
+      // Each bot sees the distances a little differently, so they spread out.
+      const d = Math.hypot(c.x - me.x, c.y - me.y) * (0.7 + ((me.id * 7 + c.id * 13) % 10) * 0.06);
       if (d < best) { best = d; goal = c; }
     }
-    if (goal && (best < 450 || b.greed > 0.7)) {
-      if (best < C.CASTLE_R * 0.5) return steer(sim, me, me.angle, 0, false);
+    if (goal && (team || full || best < 450 || b.greed > 0.7)) {
+      if (Math.hypot(goal.x - me.x, goal.y - me.y) < C.CASTLE_R * 0.5) return steer(sim, me, me.angle, 0, false);
       return steer(sim, me, Math.atan2(goal.y - me.y, goal.x - me.x), 1, false);
     }
   }

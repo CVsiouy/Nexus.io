@@ -15,7 +15,6 @@ WORKDIR /app
 # workspace together, and copying just these means `npm install` is cached and
 # re-runs only when a dependency actually changes.
 COPY package.json ./
-COPY packages/sim/package.json      packages/sim/package.json
 COPY packages/protocol/package.json packages/protocol/package.json
 COPY packages/army-sim/package.json packages/army-sim/package.json
 COPY apps/client/package.json       apps/client/package.json

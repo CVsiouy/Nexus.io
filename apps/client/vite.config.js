@@ -26,16 +26,11 @@ export default defineConfig({
     // symlink resolution through a Docker bind-mount is fragile, and this
     // removes the whole class of problem.
     alias: {
-      '@basewar/sim': pkg('../../packages/sim/index.js'),
       '@basewar/army-sim': pkg('../../packages/army-sim/index.js'),
       '@basewar/protocol': pkg('../../packages/protocol/src/index.ts'),
     },
   },
-  build: {
-    // Two pages while the new game is being tried out: the strategy game at /
-    // and King + Army at /king/.
-    rollupOptions: { input: { classic: pkg('./index.html'), king: pkg('./king/index.html') } },
-  },
+  build: { target: 'es2022' },
   worker: {
     format: 'es',
   },

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "BaseWar.io — .io strategy game. Monorepo: shared simulation + client (+ server from Phase 1).",
+  "description": "BaseWar.io: lead an army, topple the other kings.",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -11,6 +11,6 @@
   "scripts": {
     "dev": "npm run dev --workspace @basewar/client",
     "build": "npm run build --workspace @basewar/client",
-    "test": "node --test packages/sim/test/ packages/army-sim/test/ apps/client/test/"
+    "test": "tsx --test packages/army-sim/test/*.test.js apps/client/test/*.test.js apps/server/test/*.test.ts"
   }
 }

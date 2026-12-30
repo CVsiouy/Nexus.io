@@ -26,8 +26,6 @@ services:
       - ./packages:/app/packages
       - ./apps/server/src:/app/apps/server/src
       - ./apps/server/test:/app/apps/server/test
-      # Telemetry lands here on YOUR machine, so it survives the containers.
-      - ./data:/app/data
       - /app/node_modules
       - /app/apps/server/node_modules
     environment:
@@ -35,7 +33,6 @@ services:
       - NODE_ENV=development
       - NODE_NAME=playtest
       - LOG_LEVEL=info
-      - TELEMETRY_DIR=/app/data
       # Deliberately NOT setting ALLOWED_ORIGINS: the tunnel address is random
       # each run, so pinning it would break every restart. Fine for a private
       # session with friends; never do this for a public deployment.
@@ -50,7 +47,7 @@ services:
       - ./packages:/app/packages
       - ./apps/client/src:/app/apps/client/src
       - ./apps/client/index.html:/app/apps/client/index.html
-      - ./apps/client/king:/app/apps/client/king
+      - ./apps/client/public:/app/apps/client/public
       - ./apps/client/vite.config.js:/app/apps/client/vite.config.js
       - /app/node_modules
       - /app/apps/client/node_modules

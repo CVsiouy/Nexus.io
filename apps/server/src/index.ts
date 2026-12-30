@@ -1,12 +1,10 @@
 import http from 'node:http';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { ArenaRoom } from './ArenaRoom.js';
 import { ArmyRoom } from './ArmyRoom.js';
 import { config, validateConfig, originAllowed } from './config.js';
 import { log } from './log.js';
 import { renderMetrics, metricsContentType } from './metrics.js';
-import { parseFeedback, recordFeedback } from './telemetry.js';
 
 /**
  * The game server.
@@ -40,32 +38,11 @@ const httpServer = http.createServer(async (req, res) => {
     res.setHeader('Vary', 'Origin');
   }
   if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     res.setHeader('Access-Control-Max-Age', '86400');
     res.writeHead(204);
     return res.end();
-  }
-
-  // Player feedback from the end-of-match screen. Anonymous, no account needed.
-  if (url === '/feedback' && req.method === 'POST') {
-    // Cap the body: an unbounded read is a trivial way to exhaust memory.
-    let body = '';
-    let tooBig = false;
-    req.on('data', (chunk) => {
-      body += chunk;
-      if (body.length > 4096) { tooBig = true; req.destroy(); }
-    });
-    req.on('end', () => {
-      if (tooBig) return json(res, 413, { error: 'too large' });
-      let parsed: unknown;
-      try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: 'bad json' }); }
-      const fb = parseFeedback(parsed);
-      if (!fb) return json(res, 400, { error: 'bad feedback' });
-      recordFeedback(fb);
-      json(res, 200, { ok: true });
-    });
-    return;
   }
 
   if (url === '/health') {
@@ -102,14 +79,10 @@ const gameServer = new Server({
   transport: new WebSocketTransport({ server: httpServer }),
 });
 
-// "arena" is the name the client asks to join. joinOrCreate('arena') finds a
-// match with a free seat, or starts a new one — so a player never waits.
-gameServer.define('arena', ArenaRoom)
-  .filterBy(['mode']);   // never put a Team-mode player into an FFA match
-
-// King + Army: arenas that never end. Fills one arena before opening the next, so
-// people meet each other rather than being spread thin among bots.
-gameServer.define('army', ArmyRoom).sortBy({ clients: -1 });
+// joinOrCreate('army', { mode }) finds an arena of that mode with a free seat, or
+// starts one. The fullest is offered first, so people meet each other rather
+// than being spread thin among bots.
+gameServer.define('army', ArmyRoom).filterBy(['mode']).sortBy({ clients: -1 });
 
 validateConfig((msg) => log.warn(msg));
 
@@ -124,9 +97,8 @@ gameServer.listen(config.port).then(() => {
 /**
  * Graceful shutdown.
  *
- * Matches are capped at 20 minutes (MATCH_LIMIT_MS), so on a deploy we stop
- * accepting new players and let the running matches finish naturally rather
- * than cutting eight people off mid-game. New matches go to the new version.
+ * Endless arenas have no natural end to wait for, so everybody is let go at
+ * once. Their browsers carry on against bots, then rejoin the new version.
  */
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {

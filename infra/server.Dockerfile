@@ -8,7 +8,6 @@ FROM node:20-alpine
 WORKDIR /app
 
 COPY package.json ./
-COPY packages/sim/package.json      packages/sim/package.json
 COPY packages/protocol/package.json packages/protocol/package.json
 COPY packages/army-sim/package.json packages/army-sim/package.json
 COPY apps/client/package.json       apps/client/package.json

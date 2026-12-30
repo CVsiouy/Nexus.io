@@ -1,5 +1,5 @@
 /**
- * Watch bots play and report whether the battles are any good.
+ * Watch bots play the endless mode and report whether the battles are any good.
  *   node packages/army-sim/tools/balance.mjs [minutes] [seeds]
  */
 import { ArmySim } from '../ArmySim.js';
@@ -37,3 +37,14 @@ console.log(`leader size        median ${q(tops, .5)}  p90 ${q(tops, .9)}  max $
 console.log(`leader reign secs  median ${q(reigns, .5)}  longest ${q(reigns, .9999)}`);
 console.log(`killed by smaller  ${(100 * topples / deaths).toFixed(0)}%`);
 console.log(`giants (80+) dead  ${giant}, of which toppled by someone under 60% their size: ${giantTopple}`);
+
+for (const mode of ['last', 'team2', 'team4']) {
+  const secs = [], gaps = []; let wins = {};
+  for (let seed = 1; seed <= 8; seed++) {
+    const s = new ArmySim({ seed: seed * 77, mode, wait: 0 });
+    while (s.phase !== 'over' && s.time < 900) s.step();
+    secs.push(s.time); wins[s.winner] = (wins[s.winner] ?? 0) + 1;
+    if (s.teams) { const p = [...s.points].sort((a, b) => b - a); gaps.push(100 * p[1] / p[0]); }
+  }
+  console.log(`${mode}: length ${q(secs, 0)}-${q(secs, .99)} s` + (gaps.length ? `, runner-up has ${q(gaps, .5)}% of winner's points, wins by team ${JSON.stringify(wins)}` : ''));
+}

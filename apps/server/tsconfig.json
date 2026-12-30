@@ -15,7 +15,7 @@
     "types": ["node"],
     "paths": {
       "@basewar/protocol": ["../../packages/protocol/src/index.ts"],
-      "@basewar/sim": ["../../packages/sim/index.js"]
+      "@basewar/army-sim": ["../../packages/army-sim/index.js"]
     }
   },
   "include": ["src/**/*.ts"]

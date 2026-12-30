@@ -34,6 +34,12 @@ export const TRAIL = 0.8;
 export const CHARGE_TIME  = 0.5;
 export const CHARGE_MULT  = 2.5;
 export const CHARGE_CD    = 3.5;
+/**
+ * A charge arriving this little too early is allowed, and the difference added
+ * to the next wait. Connections speed up and slow down, so a press that was on
+ * time on the player's screen can reach the server a moment before it is due.
+ */
+export const CHARGE_EARLY = 0.3;
 export const CHARGE_COST  = 0.05;       // share of the army left behind
 export const CHARGE_HIT_R = 50;
 export const CHARGE_DMG   = 60;
@@ -60,9 +66,14 @@ export const FALLEN_DROP  = 0.45;       // share of the fallen who become recrui
 export const SCATTER      = 0.7;        // share of a dead king's army that scatters
 export const KILL_SHARE   = 0.1;        // …and that joins the killer at once
 export const KILL_BONUS   = 3;
-// Soldiers drift away from very large armies, so nobody grows for ever.
-export const DESERT_OVER  = 60;
-export const DESERT_RATE  = 0.015;
+
+// ── How big an army may get ──────────────────────────────────────────────────
+// Nobody ever deserts. Instead an army has ROOM for so many soldiers, and every
+// castle held adds more. When it is full, recruits still give XP. That is what
+// stops one leader growing for ever, and what makes castles worth fighting for.
+export const ROOM_BASE    = 80;
+export const ROOM_CASTLE  = 35;
+export const ROOM_TEAM    = 12;         // per castle, for each member of a team
 
 // ── Recruits lying around ────────────────────────────────────────────────────
 export const PICKUPS       = 720;
@@ -81,7 +92,8 @@ export const CASTLES = [
 ];
 export const CASTLE_R       = 140;      // stand inside this to capture
 export const CASTLE_TIME    = 3;        // seconds to flip
-export const CASTLE_INCOME  = 0.25;     // soldiers a second to the owner
+export const CASTLE_EVERY   = 6;        // every this many seconds a held castle sends…
+export const CASTLE_SENDS   = 2;        // …this many soldiers (and a coin)
 export const CASTLE_HEAL    = 20;
 export const LAND_R         = 430;      // painted ground around a castle
 export const LAND_SPEED     = 1.08;     // bonus on your own ground
@@ -99,8 +111,8 @@ export const CARDS = [
   { id: 'tax',     name: 'Tribute',  text: 'Castles send 60% more soldiers', max: 3 },
 ];
 export const CARD_INDEX = Object.fromEntries(CARDS.map((c, i) => [c.id, i]));
-/** Total soldiers ever recruited this life at which each card is offered. */
-export const CARD_AT = [12, 35, 75, 135, 215, 320, 450, 620, 830, 1100, 1450, 1900];
+/** XP earned this life at which each card is offered. */
+export const CARD_AT = [12, 40, 90, 165, 270, 400, 570, 780, 1050, 1400, 1850, 2400];
 
 export const ARCHER_RANGE = 150;
 export const ARCHER_RATE  = 1.1;        // enemy soldiers a second, per level

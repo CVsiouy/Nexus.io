@@ -5,7 +5,7 @@ const s = new ArmySim({ seed: 2 });
 const views = [];
 for (let i = 0; i < 40; i++) views.push(new Viewer(s.join('p' + i, 'P' + i).id));
 const SEC = 60; let bytes = 0;
-const drive = (i) => { for (const a of s.armies) { if (!a.alive) s.respawn(a.id); else if ((i + a.id) % 10 === 0) { s.input(a.id, { angle: Math.random() * 6.28, move: 1, charge: Math.random() < 0.05 }); if (a.offers.length) s.pickCard(a.id, 0); } } };
+const drive = (i) => { for (const a of s.armies) { if (!a.alive) s.respawn(a.id); else if ((i + a.id) % 10 === 0) { s.input(a.id, { angle: Math.random() * 6.28, move: 1, charge: Math.random() < 0.05, seq: i & 255 }); if (a.offers.length) s.pickCard(a.id, 0); } } };
 for (let i = 0; i < 400; i++) { drive(i); s.step(); }
 const t = performance.now(); let worst = 0;
 for (let i = 0; i < SEC * 20; i++) {
