@@ -42,6 +42,18 @@ export const config = {
   logFormat: str('LOG_FORMAT', process.env.NODE_ENV === 'production' ? 'json' : 'pretty'),
   logLevel: str('LOG_LEVEL', 'info'),
 
+  /** Where players' records are kept. In production this is a Docker volume. */
+  database: str('DATABASE', './data/basewar.db'),
+
+  /** "Sign in with Google" appears once this is set. It is public, not a secret. */
+  googleClientId: str('GOOGLE_CLIENT_ID', ''),
+  /** The game's number on CrazyGames, once it is there. */
+  crazyGamesId: str('CRAZYGAMES_GAME_ID', ''),
+  /** Password for the owner's page of numbers, /stats. No key, no page. */
+  statsKey: str('STATS_KEY', ''),
+  /** Are adverts running anywhere? Allows "watch an ad for double coins". */
+  ads: bool('ADS', false),
+
   /** Expose /metrics. Leave on — it costs almost nothing and you will want it. */
   metricsEnabled: bool('METRICS_ENABLED', true),
 };

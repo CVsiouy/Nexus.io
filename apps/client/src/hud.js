@@ -93,7 +93,7 @@ export class Hud {
     const from = w.level ? CARD_AT[w.level - 1] : 0, to = CARD_AT[w.level] ?? from + 1;
     $('xp').firstElementChild.style.width = Math.max(0, Math.min(100, ((w.xp - from) / (to - from)) * 100)) + '%';
     const people = world.humans();
-    this.set('status', !game?.online ? 'Offline: just you and bots'
+    this.set('status', !game?.online ? world.unsaved ? 'Offline: this game is not saved' : 'Offline: just you and bots'
       : `${people} real player${people === 1 ? '' : 's'} here · ${Math.round(game.ping)} ms`);
     const ready = world.cd <= 0;
     $('charge').classList.toggle('ready', ready);

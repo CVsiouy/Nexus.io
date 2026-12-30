@@ -45,6 +45,9 @@ export class ArmySim {
     this.time = 0;
     this.events = [];
     this.pickups = new PickupGrid();
+    // Whoever keeps the players' records can lend a hand: (army) => buff ids to
+    // use up for the life that is starting.
+    this.buffsFor = null;
     // A castle's owner is a SIDE: a team in team games, otherwise one army.
     this.castles = C.CASTLES.map((c, id) => ({ id, x: c.x, y: c.y, owner: -1, by: -1, prog: 0, due: 0, paid: {} }));
     this.points = Array(this.teams).fill(0);
@@ -246,7 +249,7 @@ export class ArmySim {
   _coins(a, v) { a.bankCoins += v; }
 
   _xp(a, v) {
-    a.xp += v; a.score += v; a.bankXp += v;
+    a.xp += v; a.score += v; a.bankXp += a.wise ? v * 1.5 : v;
     while (a.level < C.CARD_AT.length && a.xp >= C.CARD_AT[a.level]) {
       a.level++;
       a.owed++;
@@ -574,6 +577,16 @@ export class ArmySim {
       fightAt: -99, shootAt: -99, shootTo: -1, seq: a.seq ?? 0, seqAt: a.seqAt ?? 0,
     });
     a.boost = boostOf(a);
+    a.wise = false;
+    // Not while waiting for a battle to begin: that would waste them.
+    const buffs = !a.bot && this.phase === 'play' ? this.buffsFor?.(a) ?? [] : [];
+    if (buffs.length) {
+      if (buffs.includes('recruits')) { a.n += 10; a.peak = a.n; a.r = armyRadius(a.n); }
+      if (buffs.includes('guard')) a.protectT = 10;
+      if (buffs.includes('card')) { a.owed++; this._refillOffers(a); }
+      a.wise = buffs.includes('xp');
+      this.events.push({ t: 'buffs', to: a.id, ids: buffs });
+    }
     // An arena that has been "running a while" looks alive to the first person in.
     if (first && !this.teams && this.mode === 'endless') { a.n += this.rng() ** 3 * 70; a.score = a.n * 1.5; a.r = armyRadius(a.n); }
   }

@@ -41,8 +41,8 @@ export class LocalGame extends Game {
 export class OnlineGame extends Game {
   online = true;
   /** Resolves with a connected game, or throws within `timeout` ms. */
-  static async connect(url, { mode, name, kit, room }, handlers, timeout = 5000) {
-    const g = new OnlineGame(handlers), client = new Client(url), options = { mode, name, kit, protocol: ARMY_PROTOCOL };
+  static async connect(url, { mode, name, token, room }, handlers, timeout = 5000) {
+    const g = new OnlineGame(handlers), client = new Client(url), options = { mode, name, token, protocol: ARMY_PROTOCOL };
     let late = false;
     const anywhere = () => client.joinOrCreate(ARMY_ROOM, options);
     // A friend's arena may have filled up or finished by now: play anyway.

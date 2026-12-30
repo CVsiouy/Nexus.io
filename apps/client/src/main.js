@@ -7,18 +7,22 @@ import { Profile } from './profile.js';
 import { openPlatform } from './platform.js';
 import { LocalGame, OnlineGame } from './net.js';
 import { css } from './colors.js';
-import { CASTLES, CAPTURE_AGAIN, COIN, XP } from '@basewar/army-sim';
+import { sound } from './sound.js';
+import { AccountWindow } from './account.js';
+import { BUFFS, CASTLES, CAPTURE_AGAIN, COIN, XP } from '@basewar/army-sim';
 
 const SERVER = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? 'ws://localhost:2567' : '');
 const $ = (id) => document.getElementById(id);
 
 const portal = await openPlatform();
-const profile = new Profile(portal.store);
+const profile = new Profile(portal.store, SERVER.replace(/^ws/, 'http'));
 const view = new View($('game'));
 const world = new World();
 const hud = new Hud({ onCard: pick, onCharge: charge });
 const input = new Input($('game'), { onCard: pick, onCharge: charge });
-const menu = new Menu(profile, { onPlay: play, onChange() {} });
+const menu = new Menu(profile, { onPlay: play, onChange: (s) => sound.play(s) });
+const account = new AccountWindow(profile, portal, () => { menu.draw(); drawSignIn(); });
+portal.onQuiet = (v) => sound.hush(v);
 const guest = portal.invited();              // did a friend's link bring us here?
 if (guest.mode) menu.pick(guest.mode in { endless: 1, last: 1, team2: 1, team4: 1 } ? guest.mode : 'endless');
 
@@ -35,6 +39,7 @@ const handlers = {
   roster(list) { world.mergeRoster(list); },
   snapshot(s) {
     world.snapshot(s);
+    if (playing && !world.watching) listen(s);
     if (s.board) hud.drawBoard(world);
     if (!playing || world.watching) return;
     bank(s.me);
@@ -42,6 +47,7 @@ const handlers = {
       waiting = false;
       life = { xp: banked.xp, coins: banked.coins, level: profile.level };
       hud.mode('playing');
+      if (first) { first = false; sound.play('horn'); }
       input.enabled = true;
       portal.start();
     }
@@ -58,19 +64,27 @@ const handlers = {
   },
 };
 
-/** Save XP and coins as they are earned, so closing the tab loses nothing. */
-let savedAt = 0, unsaved = false;
+/** Show XP and coins as they are earned. The server writes them down itself. */
+let first = true;                            // the first life of a visit gets a fanfare
 function bank(me) {
   const xp = me.bankXp - banked.xp, coins = me.bankCoins - banked.coins;
   if (xp <= 0 && coins <= 0) return;
   banked = { xp: me.bankXp, coins: me.bankCoins };
+  if (world.unsaved) return;                 // nobody to keep the score for us
+  const level = profile.level;
   profile.earn(xp, coins);
-  unsaved = true;
-  if (performance.now() - savedAt > 3000) { savedAt = performance.now(); unsaved = false; profile.save(); }
+  if (profile.level > level) sound.play('level');
 }
-// Only if there is something new: an idle second tab must not write its old
-// copy over what this one has earned.
-addEventListener('pagehide', () => { if (unsaved) profile.save(); });
+
+/** Sounds for things that have no event of their own: we notice the change. */
+let heard = { xp: 0, offer: 0, n: 0 };
+function listen(s) {
+  const me = s.armies.find((a) => a.id === world.myId), now = { xp: s.me.xp, offer: s.me.offer.length, n: me?.n ?? 0 };
+  if (me?.fighting) sound.play('clash');
+  else if (now.n > heard.n && now.xp > heard.xp) sound.play('recruit');
+  if (now.offer && !heard.offer) sound.play('card');
+  heard = now;
+}
 
 const who = (id) => (id === world.myId && !world.watching ? 'You' : world.roster[id]?.name ?? '?');
 
@@ -79,26 +93,30 @@ function onEvent(e) {
   switch (e.t) {
     case 'hit':
       view.puff(e.x, 24, e.y, 0xffc928, 10, 130);
-      if (live && (mine || e.by === world.myId)) view.shake(0.8);
+      if (live && (mine || e.by === world.myId)) { view.shake(0.8); sound.play('hit'); }
       break;
     case 'castle': {
       view.castleTaken(e.c, world.sideColor(e.side));
       if (!live) break;
       const now = performance.now();
       if (mine) {
+        sound.play('castle');
         // Taking the same one back at once earns nothing, so don't promise it.
         const paid = now - (took[e.c] ?? -1e9) >= CAPTURE_AGAIN * 1000;
         if (paid) took[e.c] = now;
         hud.float(view, CASTLES[e.c].x, 130, CASTLES[e.c].y, paid ? `Castle captured  +${XP.capture} XP` : 'Castle captured', '#ffe27a');
-      } else if (world.team < 0 && e.from === world.mySide) hud.say('You lost a castle');
+      } else if (world.team < 0 && e.from === world.mySide) { hud.say('You lost a castle'); sound.play('lost'); }
       break;
     }
     case 'pay':
       if (!live) break;
       hud.float(view, CASTLES[e.c].x, 130, CASTLES[e.c].y, `+${e.n}`, '#bfe0ff');
       break;
+    case 'buffs':
+      if (live) hud.say('Used: ' + e.ids.map((id) => BUFFS.find((b) => b.id === id)?.name).join(', '));
+      break;
     case 'round':
-      if (live) { hud.say(world.mode === 'last' ? 'The battle has begun. One life only!' : 'New round. Hold castles to score!'); waiting = true; }
+      if (live) { sound.play('horn'); hud.say(world.mode === 'last' ? 'The battle has begun. One life only!' : 'New round. Hold castles to score!'); waiting = true; }
       break;
     case 'over':
       if (live) onOver(e);
@@ -112,28 +130,30 @@ function onEvent(e) {
 
 function onDeath(e, mine) {
   const iDid = e.by === world.myId;
-  if (iDid) { view.shake(0.9); hud.float(view, e.x, 60, e.y, `KING TOPPLED! +${COIN.kill} 🪙`, '#ffe27a'); }
+  if (iDid) { view.shake(0.9); sound.play('topple'); hud.float(view, e.x, 60, e.y, `KING TOPPLED! +${COIN.kill} 🪙`, '#ffe27a'); }
   if (!mine) return;
   waiting = true;
   input.enabled = false;
   portal.stop();
-  profile.best = Math.max(profile.best, e.score);
-  profile.lives++;
+  sound.play('death');
+  if (!world.unsaved) profile.lifeOver(e.score);
   finished = world.mode === 'last';
   // The rewards for this life arrive in the next snapshot: wait for it.
   setTimeout(() => showDeath({
     title: e.place ? `You came ${nth(e.place)} of ${e.of}` : e.by >= 0 ? `Toppled by ${who(e.by)}` : 'Your king has fallen',
-    stats: [[e.score.toLocaleString(), 'XP this life'], [e.peak, 'biggest army'], [e.kills, 'kings toppled'], [clock(e.lived), 'survived'], [profile.best.toLocaleString(), 'your best']],
+    stats: [[e.score.toLocaleString(), 'XP this life'], [e.peak, 'biggest army'], [e.kills, 'kings toppled'], [clock(e.lived), 'survived'], [profile.r.best.toLocaleString(), 'your best']],
   }), 700);
 }
 
 function onOver(e) {
   if (world.mode !== 'last') {
     const won = e.side === world.team;
+    sound.play(won ? 'win' : 'lost');
     hud.say(won ? `Victory! ${TEAM_NAMES[e.side]} team wins. +${COIN.teamWin} 🪙 +${XP.teamWin} XP` : `${TEAM_NAMES[e.side]} team wins. +${COIN.teamPlay} 🪙`, 10000);
     return;
   }
   if (e.side !== world.myId) return;         // the losers already have their screen
+  sound.play('win');
   finished = waiting = true;
   input.enabled = false;
   portal.stop();
@@ -148,16 +168,21 @@ const nth = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd',
 function showDeath({ title, stats }) {
   if (!playing || (!finished && !waiting) || world.me.alive && !finished) return;     // a new round has already begun
   const xp = banked.xp - life.xp, coins = banked.coins - life.coins;
-  profile.save();
-  hud.death({ title, stats, xp, coins, profile, levelUp: profile.level > life.level, again: finished ? 'NEW BATTLE' : 'PLAY AGAIN' });
+  const levelUp = profile.level > life.level;
+  profile.refresh();                         // the server has the final word
+  hud.death({ title, stats, xp, coins, profile, levelUp, again: finished ? 'NEW BATTLE' : 'PLAY AGAIN' });
   // Offered now and then, not after every life: asking each time is a nuisance.
-  const offer = portal.ads && coins >= 10 && profile.lives % 3 === 0;
+  const offer = portal.ads && profile.ads && !world.unsaved && coins >= 10 && profile.r.lives % 3 === 0;
   $('double').hidden = !offer;
   $('double').textContent = `▶ Watch an ad: +${coins} 🪙 more`;
   $('double').onclick = async () => {
     $('double').hidden = true;
-    if (await portal.rewarded()) { profile.earn(0, coins); profile.save(); $('earntext').textContent += ` · +${coins} 🪙 bonus`; }
+    if (!await portal.rewarded()) return;
+    const got = await profile.double();
+    if (got) { $('earntext').textContent += ` · +${got} 🪙 bonus`; sound.play('coin'); }
   };
+  // Worth saying only once there is something to lose.
+  $('savehint').hidden = !account.possible || !!profile.signedIn || profile.level < 3;
   $('again').disabled = true;
   setTimeout(() => { $('again').disabled = false; }, 500);
   hud.mode('dead');
@@ -171,6 +196,7 @@ function warnAboutCastles() {
   if (world.castles.some((c) => c.owner === world.mySide && c.by >= 0 && c.by !== world.mySide && c.prog > 0.15)) {
     alarmAt = performance.now();
     hud.say('Your castle is under attack');
+    sound.play('alarm');
   }
 }
 
@@ -178,7 +204,8 @@ function warnAboutCastles() {
 
 /** Online if we can, offline if we can't. Either way the player gets a game. */
 async function enter(room) {
-  const me = { mode: menu.mode, name: profile.name, kit: profile.kit(), room };
+  if (SERVER) await profile.ensure();
+  const me = { mode: menu.mode, name: profile.name, kit: profile.kit(), token: profile.token, room };
   const old = game;
   let next = null;
   if (SERVER) {
@@ -187,6 +214,7 @@ async function enter(room) {
     if (!playing) { next?.close(); return; }
   }
   old?.close();
+  world.unsaved = !next && !!SERVER;
   game = next ?? new LocalGame(handlers, me);
 }
 
@@ -226,9 +254,18 @@ function toMenu() {
   $('play').textContent = 'PLAY';
   hud.mode('menu');
   menu.draw();
+  drawSignIn();
+  // Leaving makes the server write the last points down: then read them.
+  setTimeout(async () => { await profile.refresh(); if (!playing) menu.draw(); }, 600);
   portal.banner($('adslot'));
 }
 
+function drawSignIn() { $('signin').hidden = !account.possible || !!profile.signedIn; }
+function setMute(v) {
+  sound.muted = profile.mute = v;
+  for (const b of document.querySelectorAll('.mute')) { b.textContent = v ? '🔇' : '🔊'; b.setAttribute('aria-label', v ? 'Turn sound on' : 'Turn sound off'); }
+}
+for (const b of document.querySelectorAll('.mute')) b.addEventListener('click', () => { setMute(!profile.mute); profile.save(); sound.play('click'); });
 $('again').addEventListener('click', again);
 $('tomenu').addEventListener('click', toMenu);
 $('quit').addEventListener('click', toMenu);
@@ -254,11 +291,12 @@ function charge() {
   const msg = world.charge(+(ask.angle ?? world.mine.dir).toFixed(3), +ask.move.toFixed(2));
   if (!msg) return;
   game?.input(msg);
+  sound.play('charge');
   sentAt = performance.now();
   tried.charge = true;
 }
 
-function pick(i) { if (playing && world.me.offer[i] !== undefined) { game?.card(i); tried.card = true; } }
+function pick(i) { if (playing && world.me.offer[i] !== undefined) { game?.card(i); sound.play('click'); tried.card = true; } }
 
 function steer(now) {
   if (now - sentAt < SEND_EVERY) return;
@@ -312,8 +350,22 @@ function frame(now) {
   hud.update(world, armies, game);
 }
 
+setMute(profile.mute);
 toMenu();
 requestAnimationFrame(frame);
 
+// Who are we? The menu is already up and playable while we find out.
+(async () => {
+  let from = '';
+  try { const h = new URL(document.referrer).hostname; if (h !== location.hostname) from = h; } catch { /* typed the address */ }
+  await profile.open(from);
+  const proof = await portal.signedIn();
+  if (proof) await profile.signIn(proof);
+  // Signed out of the portal since last time? Then this isn't their record now.
+  else if (proof === null && portal.signsIn && profile.signedIn) await profile.signOut();
+  if (!playing) menu.draw();
+  drawSignIn();
+})();
+
 // Read-only peek for automated tests; harmless in production.
-window.__king = { world, view, profile, portal, get game() { return game; }, input, css };
+window.__king = { world, view, profile, portal, sound, account, get game() { return game; }, input, css };

@@ -14,7 +14,7 @@
 # ~50MB image instead of ~400MB, and nothing that can execute JavaScript.
 
 # ── Stage 1: build the bundle ────────────────────────────────────────────────
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 
 WORKDIR /app
 

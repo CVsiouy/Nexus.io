@@ -6,6 +6,13 @@ whole army.
 
 **Move** with the mouse, WASD or a thumb. **Charge** with a click, Space or a tap.
 
+## Players' records
+
+The server keeps every player's XP, coins, skins, upgrades and buffs in one SQLite file (`apps/server/src/accounts.ts`)
+and is the only one who changes them; the page just asks. Guests are a number with a secret in their browser. Signing in
+with Google (`identity.ts`) attaches Google's number for them: no name or email is kept. The owner's visitor and player
+numbers are at `/stats` on the game server.
+
 ## Ways to play
 
 | Mode | How it works |

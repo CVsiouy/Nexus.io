@@ -51,8 +51,21 @@ const [t1, t2, l1, l2] = await Promise.all([person('T1', { mode: 'team2' }), per
 await wait(600);
 ok(t1.room.roomId === t2.room.roomId && t1.room.roomId !== a.room.roomId && l1.room.roomId !== t1.room.roomId, 'each mode has its own arenas');
 ok(t1.roster[t1.id].team !== t1.roster[t2.id].team, 'two people are put on opposite teams');
-ok(l1.last.round.phase === 'wait' && l1.last.round.left > 25 && l1.roster[l2.id].skin === 2, 'the battle waits for more players');
+ok(l1.last.round.phase === 'wait' && l1.last.round.left > 25 && l2.last, 'the battle waits for more players');
+ok(l1.roster[l2.id].skin === 0 && l1.roster[l2.id].level === 1, 'what a page claims to own is ignored');
 const pal = new Client(url); const joined = await pal.joinById(a.room.roomId, { mode: 'endless', name: 'Pal', protocol: ARMY_PROTOCOL });
 ok(joined.roomId === a.room.roomId, 'an invite link leads to the same arena');
+// A record: made, played on, and written to by the server alone.
+const api = async (name, body, token) => (await fetch(url.replace(/^ws/, 'http') + '/api/' + name, { method: 'POST', body: JSON.stringify(body ?? {}), headers: token ? { Authorization: 'Bearer ' + token } : {} })).json();
+const { token } = await api('guest');
+const g = await person('Guest', { token });
+await wait(300);
+for (let i = 0; i < 60; i++) { const m = g.me(); if (m) g.room.send(AMSG.INPUT, [i / 12, 1, 0, i & 255]); await wait(100); }
+const earned = g.last.me.bankXp;
+await g.room.leave(); await wait(300);
+const after = (await api('me', {}, token)).me;
+ok(earned > 0 && after.xp >= earned && after.xp <= earned + 8, `XP earned in a game is in the record (${earned} -> ${after.xp})`);
+await api('forget', {}, token);
+ok((await api('me', {}, token)).me === null, 'and can be deleted');
 await Promise.all([a, c, t1, t2, l1, l2].map((p) => p.room.leave()).concat(joined.leave()));
 console.log(bad ? `${bad} FAILED` : 'all good'); process.exit(bad ? 1 : 0);

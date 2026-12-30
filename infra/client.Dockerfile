@@ -7,7 +7,7 @@
 #
 # (Phase 4 adds a separate production Dockerfile that DOES copy and build the
 # source into a static bundle for deployment.)
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 

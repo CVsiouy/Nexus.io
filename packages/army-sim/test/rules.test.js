@@ -271,3 +271,19 @@ test('levels need more XP each time', () => {
   assert.equal(levelOf(0), 1);
   for (let l = 1; l < 40; l++) { assert.equal(levelOf(xpForLevel(l)), l); assert.ok(xpForLevel(l + 1) > xpForLevel(l)); }
 });
+
+test('buffs help for one life, and wait for the battle to start', () => {
+  const s = new ArmySim({ seed: 3 }); let bag = ['recruits', 'guard', 'card', 'xp'];
+  s.buffsFor = () => { const b = bag; bag = []; return b; };
+  const a = s.join('me', 'Me');
+  assert.deepEqual([a.n, a.protectT, a.offers.length, a.wise], [C.START_ARMY + 10, 10, 1, true]);
+  assert.ok(s.drainEvents().some((e) => e.t === 'buffs' && e.to === a.id));
+  s._xp(a, 10);
+  assert.deepEqual([a.bankXp, a.score], [15, 10], 'more towards the level, not on the leaderboard');
+  a.hp = -99; a.protectT = 0; s.step(); run(s, 2); s.respawn(a.id);
+  assert.deepEqual([a.n < C.START_ARMY + 5, a.wise], [true, false], 'gone in the next life');
+  const w = new ArmySim({ seed: 3, mode: 'last', wait: 1 }); let asked = 0;
+  w.buffsFor = () => { asked++; return []; };
+  w.join('me', 'Me'); assert.equal(asked, 0);
+  run(w, 2); assert.equal(asked, 1);
+});

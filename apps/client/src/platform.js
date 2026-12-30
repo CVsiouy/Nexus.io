@@ -21,6 +21,13 @@ class Platform {
   store = safeStore;
   lastAd = Date.now();                 // so nobody meets an ad in their first minutes
   busy = false;
+  /** Does the portal sign people in itself? Then our own ways must stay hidden. */
+  signsIn = false;
+  /** Already signed in there: a signed note to prove it. Or null. */
+  async signedIn() { return null; }
+  async askSignIn() { return null; }
+  /** Told true when the game must be silent, false when it may be heard again. */
+  onQuiet = () => {};
   async init() {}
   /** Fighting has begun / stopped. Portals use this to know when to stay quiet. */
   start() {} stop() {}
@@ -40,9 +47,11 @@ class Platform {
     return seen;
   }
   async _run(kind) {
-    this.busy = true;
-    try { return await this.show(kind); } catch { return false; } finally { this.busy = false; }
+    this.busy = true; this._quiet();
+    try { return await this.show(kind); } catch { return false; } finally { this.busy = false; this._quiet(); }
   }
+
+  _quiet() { this.onQuiet(this.busy || !!this.muted); }
 
   invite(params) { const u = new URL(location.href); u.search = new URLSearchParams(params); u.hash = ''; return u.href; }
   invited() { return Object.fromEntries(new URLSearchParams(location.search)); }
@@ -62,7 +71,20 @@ class CrazyGames extends Platform {
     if (this.sdk.environment === 'disabled') return;
     this.ads = true;
     this.store = this.sdk.data;
+    this.signsIn = !!this.sdk.user?.isUserAccountAvailable;
+    // Signing in or out over there changes whose game this is.
+    if (this.signsIn) this._try((k) => k.user.addAuthListener(() => location.reload()));
+    const heed = (s) => { this.muted = !!s?.muteAudio; this._quiet(); };
+    this._try((k) => { heed(k.game.settings); k.game.addSettingsChangeListener(heed); });
   }
+  async signedIn() {
+    if (!this.signsIn) return null;
+    try {
+      if (!await this.sdk.user.getUser()) return null;
+      return { provider: 'crazygames', credential: await this.sdk.user.getUserToken({ signingKeyType: 'IN_GAME_AUTH' }) };
+    } catch { return undefined; }           // couldn't tell: not the same as signed out
+  }
+  async askSignIn() { try { await this.sdk.user.showAuthPrompt(); return await this.signedIn(); } catch { return null; } }
   /** Ask the portal for something we can live without: it may refuse now or later. */
   _try(f) { try { Promise.resolve(f(this.sdk)).catch(() => {}); } catch { /* not vital */ } }
   start() { this._try((k) => k?.game.gameplayStart()); }

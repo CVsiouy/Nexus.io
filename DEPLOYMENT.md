@@ -277,6 +277,44 @@ a team round or a Last King battle loses that round.
 
 ---
 
+## Sign in with Google
+
+Players can always play as guests. This adds the button that keeps their progress on every device. It is free.
+
+1. Open [console.cloud.google.com](https://console.cloud.google.com) with a **personal** Google account, not a work one.
+   Create a project called `BaseWar`.
+2. Search for **Google Auth Platform** and press **Get started**. App name `BaseWar.io`, your support email,
+   Audience **External**.
+3. Under **Branding**: home page `https://basewar.io`, privacy policy `https://basewar.io/privacy`,
+   terms `https://basewar.io/terms`, authorised domain `basewar.io`.
+4. Under **Clients**, **Create client**, type **Web application**. In **Authorised JavaScript origins** add
+   `https://basewar.io`, `https://www.basewar.io`, `http://localhost` and `http://localhost:5173`.
+   Leave the redirect addresses empty.
+5. Under **Audience**, press **Publish app**, so it isn't limited to test users. We ask only for the basic
+   sign-in, so Google's long security review isn't needed.
+6. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`). It is public; the *client secret* isn't needed.
+   Put it in `~/nexus/infra/.env` on the server as `GOOGLE_CLIENT_ID=...` and run `./infra/deploy.sh`.
+   The button appears by itself.
+
+## The support@basewar.io address
+
+In the Cloudflare dashboard: **basewar.io → Email → Email Routing → Get started**. Create the address
+`support`, forward it to your own inbox, press the link in the email Cloudflare sends you, and accept the DNS records
+it suggests. This only receives; replies come from your own address.
+
+## Players' records and backups
+
+They live in the Docker volume `player_data` on the server. The server also keeps a copy for each day of the last week,
+in the same volume. That protects against a bad update, not against losing the machine, so now and then take one home:
+
+```bash
+ssh ubuntu@129.225.115.145 'docker exec nexus-server-1 sh -c "cat \$(ls -t /data/backup-*.db | head -1)"' > players-backup.db
+```
+
+**Never run `docker compose down -v` on the server:** `-v` deletes the volume, and every player's progress with it.
+
+Visitor and player numbers: `https://api.basewar.io/stats`, opened with `STATS_KEY` from `infra/.env`.
+
 ## Publishing on itch.io
 
 itch.io is a second shop window for the same game. It hosts the **frontend

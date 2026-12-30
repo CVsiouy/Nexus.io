@@ -36,7 +36,7 @@
     <div id="feed" role="status"></div>
   </div>
   <div id="board" class="box"></div>
-  <div id="tools"><button id="invite" class="tool">Invite</button><button id="quit" class="tool">Menu</button></div>
+  <div id="tools"><button id="invite" class="tool">Invite</button><button id="quit" class="tool">Menu</button><button class="tool mute"></button></div>
   <canvas id="map" width="280" height="280"></canvas>
   <div id="hint"></div>
   <div id="cards"></div>
@@ -46,11 +46,11 @@
 
 <main id="menu">
   <header>
-    <div id="who">
+    <button id="who" aria-label="Your account">
       <div id="level">1</div>
       <div><b id="title">Peasant</b><div id="levelbar" class="bar"><u></u></div><small id="tonext"></small></div>
-    </div>
-    <div id="purse"><span class="coins chip"></span><button id="shopbtn">Shop</button></div>
+    </button>
+    <div id="purse"><button class="mute chip"></button><button id="signin" class="chip" hidden>Sign in</button><span class="coins chip"></span><button id="shopbtn">Shop</button></div>
   </header>
   <section>
     <h1>BASEWAR<em>.IO</em></h1>
@@ -66,16 +66,30 @@
       <button id="play" class="go">PLAY</button>
     </div>
     <button id="gift" hidden></button>
+    <small id="tomorrow" hidden></small>
   </section>
-  <footer><div id="adslot"></div></footer>
+  <footer><div id="adslot"></div><nav><a href="./guide.html">How to play</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a href="./contact.html">Contact</a></nav></footer>
 </main>
 
 <div id="shop" hidden>
   <div role="dialog" aria-label="Shop">
-    <header><div id="tabs"><button data-tab="skins">Skins</button><button data-tab="upgrades">Upgrades</button></div>
+    <header><div id="tabs"><button data-tab="skins">Skins</button><button data-tab="upgrades">Upgrades</button><button data-tab="buffs">Buffs</button></div>
       <span class="coins chip"></span><button id="shopclose" aria-label="Close shop">✕</button></header>
     <div id="goods"></div>
-    <p>Earn coins by holding castles and toppling kings. Skins only change your look.</p>
+    <p id="shopnote"></p>
+  </div>
+</div>
+
+<div id="account" hidden>
+  <div role="dialog" aria-labelledby="acctitle">
+    <header><h2 id="acctitle"></h2><button id="accclose" aria-label="Close">✕</button></header>
+    <p id="acctext"></p>
+    <div id="accin">
+      <div id="googlein"></div>
+      <button id="portalin" class="go" hidden>Sign in</button>
+      <small>Accounts are for ages 13 and up. By signing in you agree to our <a href="./terms.html" target="_blank">terms</a> and <a href="./privacy.html" target="_blank">privacy policy</a>. We never see your password, and we don't keep your name or email.</small>
+    </div>
+    <div class="row"><button id="signout" class="plain">Sign out</button><button id="forget" class="plain">Delete my data</button></div>
   </div>
 </div>
 
@@ -84,6 +98,7 @@
   <div id="stats"></div>
   <div id="earned"><b id="earnlevel"></b><div class="bar"><u></u></div><small id="earntext"></small></div>
   <button id="again" class="go">PLAY AGAIN</button>
+  <button id="savehint" class="plain" hidden>Sign in to keep your level and coins</button>
   <div class="row"><button id="double" class="plain" hidden></button><button id="tomenu" class="plain">Menu</button></div>
 </div>
 <script type="module" src="/src/main.js"></script>

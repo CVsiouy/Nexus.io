@@ -4,6 +4,9 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ArmyRoom } from './ArmyRoom.js';
 import { config, validateConfig, originAllowed } from './config.js';
 import { log } from './log.js';
+import { Accounts } from './accounts.js';
+import { createApi } from './api.js';
+import { issuersFrom } from './identity.js';
 import { renderMetrics, metricsContentType } from './metrics.js';
 
 /**
@@ -15,16 +18,27 @@ import { renderMetrics, metricsContentType } from './metrics.js';
  * then opens a WebSocket to this — two different programs, deployable to two
  * different machines.
  *
- * It holds no persistent data and no per-player secrets, so scaling up is
- * literally "run more copies of this".
+ * Arenas live in memory. The only thing kept on disk is players' records
+ * (accounts.ts), in one file that belongs to this one server.
  *
  * HTTP endpoints:
+ *   /api/...  a player's own record: see api.ts
+ *   /stats    the owner's page of visitor and player numbers (needs a key)
  *   /health   is the process alive?            (load balancers, uptime checks)
  *   /ready    should it receive new players?   (goes false during shutdown)
  *   /metrics  numbers for Prometheus/Grafana
  */
 
 let shuttingDown = false;
+
+const accounts = new Accounts(config.database);
+ArmyRoom.accounts = accounts;
+// Every start, so also just before each new version gets to touch the records.
+try { accounts.tidy(); } catch (err) { log.error('backup failed', { err: String(err) }); }
+const api = createApi({
+  accounts, originAllowed, issuers: issuersFrom(config.googleClientId, config.crazyGamesId),
+  googleClientId: config.googleClientId, statsKey: config.statsKey, ads: config.ads,
+});
 
 const httpServer = http.createServer(async (req, res) => {
   const url = (req.url ?? '/').split('?')[0];
@@ -38,12 +52,14 @@ const httpServer = http.createServer(async (req, res) => {
     res.setHeader('Vary', 'Origin');
   }
   if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     res.setHeader('Access-Control-Max-Age', '86400');
     res.writeHead(204);
     return res.end();
   }
+
+  if (await api(req, res, url)) return;
 
   if (url === '/health') {
     return json(res, 200, {
@@ -106,6 +122,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     shuttingDown = true;
     log.info('shutting down — no longer accepting new players', { signal });
     await gameServer.gracefullyShutdown();
+    accounts.close();
     log.info('shutdown complete');
     process.exit(0);
   });

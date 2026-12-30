@@ -3,7 +3,7 @@
 # Like the client image, this contains only the dependency tree — the source
 # arrives via a bind-mount at run time, so editing a .ts file restarts the
 # server in about a second instead of rebuilding an image.
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 

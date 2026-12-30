@@ -24,7 +24,7 @@ esac
 
 DC="docker compose"
 DC_PROD="docker compose -f docker-compose.prod.yml --env-file infra/.env"
-NODE_IMG="node:20-alpine"
+NODE_IMG="node:24-alpine"
 
 # Runs a command in a throwaway container with the repo mounted. Used for things
 # that don't need the server running.
@@ -35,7 +35,7 @@ in_node() { docker run --rm -v "$HOSTPWD":/app -w /app "$@"; }
 # OLD build lying around, ready to be uploaded by mistake.
 build_page() { # name, server address, extra vite options
   mkdir -p "build/$1"
-  $DC run --rm --no-deps -T -v "$HOSTPWD/build/$1:/out" -e "VITE_SERVER_URL=$2" -e NODE_ENV=production client \
+  $DC run --rm --no-deps --build -T -v "$HOSTPWD/build/$1:/out" -e "VITE_SERVER_URL=$2" -e NODE_ENV=production client \
     sh -c "cd /app/apps/client && npx vite build --outDir /out --emptyOutDir ${3:-}" </dev/null || die "The build failed; don't upload build/$1"
   grep -rqF "$2" "build/$1/assets" || die "Built, but $2 is not in the bundle"
 }
@@ -97,7 +97,8 @@ case "$cmd" in
   # ── Everyday ─────────────────────────────────────────────────────────────
   dev|up|start)
     say "Starting the game"
-    $DC up -d --build
+    # -V: take newly added packages from the fresh image, not the old volume.
+    $DC up -d --build -V
     ok "running"
     printf '\n  Play      http://localhost:5173\n'
     printf '  Backend   http://localhost:2567/health\n'

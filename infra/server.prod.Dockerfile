@@ -12,7 +12,7 @@
 # and it removes a build step that could fail at deploy time — which is the
 # worst possible moment for something to fail.
 
-FROM node:20-alpine
+FROM node:24-alpine
 
 # dumb-init makes the process the correct PID 1, so SIGTERM actually reaches
 # Node. Without it, `docker stop` kills the container instead of letting the
@@ -49,7 +49,8 @@ COPY packages/army-sim packages/army-sim
 COPY apps/server/src   apps/server/src
 
 # Drop root. `node` is a non-root user that already exists in this base image.
-RUN chown -R node:node /app
+# /data is where players' records live (a volume, so they outlast this image).
+RUN mkdir -p /data && chown -R node:node /app /data
 USER node
 
 ENV NODE_ENV=production

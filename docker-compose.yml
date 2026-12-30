@@ -52,11 +52,19 @@ services:
       - ./apps/loadtest/src:/app/apps/loadtest/src:ro
       - /app/node_modules
       - /app/apps/server/node_modules
+      - player_data:/data
     environment:
       - PORT=2567
+      - DATABASE=/data/basewar.db
+      - STATS_KEY=dev
+      - ADS=1
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - NODE_ENV=development
       # Bind-mounted files on Windows/macOS don't reliably emit change events,
       # so the watcher polls instead. If a server edit still doesn't take
       # effect, run: docker compose restart server
       - CHOKIDAR_USEPOLLING=true
       - TSX_WATCH_POLL=true
+
+volumes:
+  player_data:

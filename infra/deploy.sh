@@ -71,7 +71,7 @@ if [ -n "${FRONTEND_DOMAIN:-}" ] && [ "${FRONTEND_DOMAIN}" != "localhost" ]; the
   docker run --rm \
     -v "$PWD":/app -w /app \
     -e "VITE_SERVER_URL=wss://${SERVER_DOMAIN}" \
-    node:20-alpine sh -c "npm install --no-audit --no-fund >/dev/null && npm run build"
+    node:24-alpine sh -c "npm install --no-audit --no-fund >/dev/null && npm run build"
   ok "bundle written to apps/client/dist"
 fi
 

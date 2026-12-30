@@ -58,6 +58,14 @@ services:
       # Which website may connect. Without this, anyone can host a copy of the
       # client and spend your bandwidth.
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS is required in production}
+      - DATABASE=/data/basewar.db
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - CRAZYGAMES_GAME_ID=${CRAZYGAMES_GAME_ID:-}
+      - STATS_KEY=${STATS_KEY:-}
+      - ADS=${ADS:-}
+    volumes:
+      # EVERY PLAYER'S PROGRESS. Never run "docker compose down -v" here.
+      - player_data:/data
     deploy:
       resources:
         limits:
@@ -72,5 +80,6 @@ services:
     stop_grace_period: 20s
 
 volumes:
+  player_data:
   caddy_data:
   caddy_config:

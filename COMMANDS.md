@@ -172,7 +172,7 @@ percentile approaches 25ms (the budget is 50ms).
 
 **You type:**
 ```bash
-MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/app -w /app node:20-alpine \
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W)":/app -w /app node:24-alpine \
   npm install some-package --workspace @basewar/server
 ```
 
