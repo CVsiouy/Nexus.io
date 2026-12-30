@@ -7,6 +7,22 @@ decision. Follow it in order.
 Every term is explained. If something is unfamiliar, check the glossary in
 [MULTIPLAYER_PLAN.md](MULTIPLAYER_PLAN.md) §1.
 
+> **This project is already live.** The steps below are a generic guide with
+> placeholders (`eu1.yourdomain.com`, a `basewar` user, Hetzner). The real
+> machine differs, so use these values instead:
+>
+> | | Actual value |
+> |---|---|
+> | Game server | Oracle Cloud Always Free, Hyderabad, host `basewar-prod` |
+> | Address | `api.basewar.io` (`129.225.115.145`), clients use `wss://api.basewar.io` |
+> | Login | `ssh ubuntu@129.225.115.145` (user `ubuntu`, not `basewar`) |
+> | Repo on the server | `~/nexus`, branch `multiplayer-mainTwo` |
+> | Website | `basewar.io` on Cloudflare Pages (project `basewar`) |
+> | Also published on | itch.io, see [Publishing on itch.io](#publishing-on-itchio) |
+>
+> The full story, including every Oracle-specific pitfall, is in
+> `PROJECT_NOTES/15-deployment-saga.md`.
+
 ---
 
 ## What you're deploying
@@ -260,6 +276,58 @@ Matches are capped at 20 minutes and the server drains gracefully: on a deploy
 it stops accepting new players and lets running matches finish. New matches go
 to the new version. Nobody is cut off mid-game — that falls out of the match
 time limit for free.
+
+---
+
+## Publishing on itch.io
+
+itch.io is a second shop window for the same game. It hosts the **frontend
+only**: itch.io stores files but cannot run a program, so the game server stays
+on Oracle and itch.io players join the same matches as `basewar.io` players.
+
+### 1. Let itch.io's pages connect
+
+itch.io does not serve your game from `itch.io` itself. It puts the game in an
+`<iframe>` (a web page embedded inside another page) served from its own
+domain, `html-classic.itch.zone`. That domain is the **origin** (the site the
+browser says a connection came from), and the server refuses origins it
+doesn't know. On the server, append it to `ALLOWED_ORIGINS` in
+`~/nexus/infra/.env`:
+
+```ini
+ALLOWED_ORIGINS=https://basewar.io,https://www.basewar.io,https://basewar.pages.dev,https://html-classic.itch.zone,https://html.itch.zone
+```
+
+Keep whatever entries are already there. Then restart with `./infra/deploy.sh`.
+If a player still can't connect, the server logs the exact origin it refused
+(`refused a connection from an unapproved origin`). Add that value.
+
+### 2. Build the zip
+
+```powershell
+.\basewar.ps1 itch
+```
+
+This writes `build/basewar-itch.zip`. It differs from the Cloudflare build in
+two ways:
+
+- **Relative paths (`--base=./`).** The game lives in a sub-folder on itch.io
+  (`.../html/<number>/index.html`), so `/assets/x.js` would point at the wrong
+  place. `./assets/x.js` works anywhere.
+- **Zipped inside Linux.** PowerShell's `Compress-Archive` writes `\` into file
+  names inside the zip, and itch.io's server then can't find `assets\x.js`.
+
+To point it at a different server: `.\basewar.ps1 itch wss://other.host`.
+
+### 3. Upload
+
+On the itch.io project page: **Kind of project → HTML**, upload the zip, tick
+**This file will be played in the browser**, and set the viewport to
+1280 × 720 with **Fullscreen button** and **Mobile friendly** on. Save as
+**Draft**, open the page, and play one match before making it Public.
+
+Re-run steps 2 and 3 whenever the client changes. Deploy order still applies:
+server first, then Cloudflare **and** itch.io.
 
 ---
 

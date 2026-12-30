@@ -72,6 +72,7 @@ usage() {
 
   PRODUCTION
     $me deploy           Deploy to your server (needs infra/.env)
+    $me itch             Build build/basewar-itch.zip for itch.io upload
     $me prod:logs        Production logs
     $me health           Is the local server alive?
     $me metrics          Raw monitoring numbers
@@ -151,6 +152,23 @@ case "$cmd" in
   # ── Production ───────────────────────────────────────────────────────────
   deploy)     exec bash ./infra/deploy.sh ;;
   prod:logs)  $DC_PROD logs -f "${1:-server}" ;;
+
+  itch)
+    # itch.io serves HTML games from a sub-folder of its own domain, so the
+    # build needs relative asset paths (--base=./) where Cloudflare's uses
+    # absolute ones. A separate outDir keeps the Cloudflare build untouched.
+    # Zipped in Linux on purpose: PowerShell 5.1's Compress-Archive writes
+    # backslashes into entry names, which itch.io's file server cannot resolve.
+    server_url="${1:-wss://api.basewar.io}"
+    say "Building for itch.io against $server_url"
+    in_node -e "VITE_SERVER_URL=$server_url" "$NODE_IMG" sh -c "
+      cd apps/client && npx vite build --base=./ --outDir dist-itch --emptyOutDir &&
+      apk add --no-cache zip >/dev/null &&
+      mkdir -p /app/build && rm -f /app/build/basewar-itch.zip &&
+      cd dist-itch && zip -qr /app/build/basewar-itch.zip ."
+    grep -rqF "$server_url" apps/client/dist-itch/assets || die "Built, but $server_url is not in the bundle"
+    ok "build/basewar-itch.zip — upload it to itch.io, tick 'played in the browser'"
+    ;;
 
   health)
     curl -s http://localhost:2567/health && echo || die "No response. Is it running? ./basewar.sh dev" ;;

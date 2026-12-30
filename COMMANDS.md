@@ -269,6 +269,16 @@ docker compose -f docker-compose.prod.yml --env-file infra/.env logs -f server
 ```
 **Shortcut:** `./basewar.sh prod:logs`
 
+### Build the itch.io upload
+
+```bash
+./basewar.sh itch
+```
+
+Writes `build/basewar-itch.zip`, built against `wss://api.basewar.io` with
+relative paths. Upload it on itch.io as an HTML game. Details, including the
+server setting itch.io needs, are in [DEPLOYMENT.md](DEPLOYMENT.md#publishing-on-itchio).
+
 ### Build the production image without deploying
 
 ```bash
@@ -326,4 +336,5 @@ git log --oneline -10
 | Review a playtest | `./basewar.sh analyse` |
 | Fix a broken build | `./basewar.sh reset` |
 | Deploy for real | `./basewar.sh deploy` |
+| Build the itch.io zip | `./basewar.sh itch` |
 | See all of these | `./basewar.sh help` |

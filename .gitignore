@@ -5,6 +5,8 @@ node_modules/
 # Build output
 dist/
 **/dist/
+**/dist-itch/
+build/
 
 # Real deployment config — holds your domains. Never commit.
 infra/.env
