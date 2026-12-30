@@ -50,6 +50,7 @@ services:
       - ./packages:/app/packages
       - ./apps/client/src:/app/apps/client/src
       - ./apps/client/index.html:/app/apps/client/index.html
+      - ./apps/client/king:/app/apps/client/king
       - ./apps/client/vite.config.js:/app/apps/client/vite.config.js
       - /app/node_modules
       - /app/apps/client/node_modules

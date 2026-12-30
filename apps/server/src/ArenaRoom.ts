@@ -2,7 +2,7 @@ import { Room, Client } from '@colyseus/core';
 // @ts-expect-error — the simulation is plain JavaScript by design (see the plan).
 import { Simulation } from '@basewar/sim';
 import { log } from './log.js';
-import { config } from './config.js';
+import { config, originAllowed } from './config.js';
 import {
   tickDuration, encodeDuration, roomsActive, playersConnected, botsActive,
   snapshotBytes, snapshotsSent, commands, roomErrors, matchesCompleted,
@@ -118,7 +118,7 @@ export class ArenaRoom extends Room {
     // bandwidth for their traffic.
     if (config.allowedOrigins.length > 0) {
       const origin = request?.headers?.origin;
-      if (!origin || !config.allowedOrigins.includes(origin)) {
+      if (!originAllowed(origin)) {
         joins.inc({ result: 'badOrigin' });
         log.warn('refused a connection from an unapproved origin', { origin: String(origin) });
         throw new Error('This game server does not serve that website.');

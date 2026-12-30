@@ -12,6 +12,9 @@
     "test:bandwidth": "node test/bandwidth.mjs"
   },
   "dependencies": {
+    "@basewar/army-sim": "*",
+    "@basewar/protocol": "*",
+    "@basewar/sim": "*",
     "@colyseus/core": "^0.15.0",
     "@colyseus/ws-transport": "^0.15.0",
     "colyseus": "^0.15.0",

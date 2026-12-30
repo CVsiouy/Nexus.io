@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>BaseWar.io - King + Army (test build)</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#5cc4e8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f7bff'/%3E%3Cpath d='M12 46V20l11 10 9-16 9 16 11-10v26z' fill='%23ffc928'/%3E%3C/svg%3E">
+<style>
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;overflow:hidden;background:#5cc4e8;color:#fff;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;font-weight:700;-webkit-user-select:none;user-select:none}
+  canvas#game{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+  button{font:inherit;color:inherit;border:0;cursor:pointer}
+  button:focus-visible,input:focus-visible{outline:3px solid #ffc928;outline-offset:2px}
+  .hud{position:fixed;inset:0;pointer-events:none;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:none}
+  .playing .hud{display:block}
+  .box{background:rgba(20,32,54,.62);border-radius:12px;padding:8px 11px}
+  #labels{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+  .lab{position:absolute;left:0;top:0;text-align:center;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.75),0 0 2px #000;will-change:transform}
+  .lab b{display:block;font-size:21px;line-height:1}
+  .lab span{font-size:13px}
+  .lab i{display:block;width:52px;height:6px;margin:3px auto 0;border-radius:3px;background:rgba(0,0,0,.55);overflow:hidden}
+  .lab i u{display:block;height:100%;background:#4fdc6a}
+  .lab.low i u{background:#ff4c3f}
+  #top{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center}
+  #count{font-size:34px;line-height:1.05;text-shadow:0 2px 6px rgba(0,0,0,.5)}
+  #xp{width:170px;height:9px;border-radius:5px;background:rgba(20,32,54,.6);margin:3px auto;overflow:hidden}
+  #xp u{display:block;height:100%;width:0;background:#ffc928}
+  #status{font-size:12px;opacity:.92;text-shadow:0 1px 3px #000}
+  #board{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));width:186px;font-size:13px}
+  #board h2{font-size:13px;color:#ffc928;margin-bottom:3px}
+  #board div{display:flex;gap:6px;line-height:1.5}
+  #board div span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #board .me{color:#8fc1ff}
+  #map{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:140px;height:140px;border-radius:50%;background:rgba(20,32,54,.55)}
+  #feed{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));font-size:13px;line-height:1.5;text-shadow:0 1px 3px #000}
+  #charge{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));width:96px;height:96px;border-radius:50%;pointer-events:auto;touch-action:none;font-size:15px;background:conic-gradient(#ff7a2f var(--p,100%),rgba(20,32,54,.65) 0);box-shadow:0 4px 0 rgba(0,0,0,.25)}
+  #charge.ready{background:#ff7a2f}
+  #cards{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;gap:9px;pointer-events:auto}
+  #cards button{width:148px;min-height:76px;padding:9px;border-radius:12px;background:rgba(20,32,54,.86);border-bottom:4px solid #ffc928;text-align:left}
+  #cards button:hover{background:#2b4470}
+  #cards b{display:block;color:#ffc928;font-size:15px}
+  #cards span{font-size:12px;font-weight:400;line-height:1.3;display:block}
+  #hint{position:absolute;left:50%;top:21%;transform:translateX(-50%);font-size:20px;text-align:center;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .4s;width:min(92vw,560px)}
+  #hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 130px 30px #e0241b;opacity:0}
+  #stick{position:fixed;display:none;width:104px;height:104px;margin:-52px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(255,255,255,.14);pointer-events:none}
+  #stick u{position:absolute;left:26px;top:26px;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.8)}
+  .panel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:13px;text-align:center;padding:16px}
+  .menu #menu,.dead #death{display:flex}
+  .dead #death{background:rgba(20,12,24,.45)}
+  h1{font-size:clamp(40px,10vw,82px);line-height:.95;text-shadow:0 5px 0 rgba(0,0,0,.24);letter-spacing:-1px}
+  h1 em{font-style:normal;color:#ffc928}
+  .panel p{text-shadow:0 1px 4px #000}
+  #name{font:inherit;font-size:20px;width:min(300px,82vw);padding:13px;text-align:center;border:0;border-radius:12px;color:#1b2c4a;user-select:text;-webkit-user-select:text}
+  .go{font-size:25px;width:min(300px,82vw);padding:14px;border-radius:14px;background:#33b84d;box-shadow:0 6px 0 #21803a}
+  .go:active{transform:translateY(4px);box-shadow:0 2px 0 #21803a}
+  .go:disabled{filter:grayscale(.6);cursor:wait}
+  #stats{display:flex;gap:22px;justify-content:center}
+  #stats b{display:block;font-size:30px;color:#ffc928}
+  @media (max-width:640px),(max-height:460px){
+    #board{width:134px;font-size:11px}#board .far{display:none}
+    #map{width:92px;height:92px}#feed{font-size:11px;top:auto;bottom:112px}
+    #cards{bottom:124px;gap:6px}#cards button{width:30vw;max-width:148px;min-height:70px;padding:7px}#cards b{font-size:13px}#cards span{font-size:11px}
+    #count{font-size:26px}#xp{width:110px}#top{left:42%}
+  }
+  @media (max-height:460px){#cards{bottom:10px}h1{font-size:40px}.panel{gap:7px}#feed{bottom:110px}}
+</style>
+</head>
+<body class="menu">
+<canvas id="game"></canvas>
+<div id="labels"></div>
+<div id="hurt"></div>
+<div class="hud">
+  <div id="top"><div id="count">8</div><div id="xp"><u></u></div><div id="status"></div></div>
+  <div id="feed"></div>
+  <div id="board" class="box"></div>
+  <canvas id="map" width="280" height="280"></canvas>
+  <div id="hint"></div>
+  <div id="cards"></div>
+  <button id="charge" class="ready" aria-label="Charge">CHARGE</button>
+</div>
+<div id="stick"><u></u></div>
+<div id="menu" class="panel">
+  <h1>BASEWAR<em>.IO</em></h1>
+  <p>Grow your army. Protect your king. Topple theirs.</p>
+  <input id="name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name">
+  <button id="play" class="go">PLAY</button>
+</div>
+<div id="death" class="panel">
+  <h1 style="font-size:clamp(28px,6vw,50px)" id="killer"></h1>
+  <div id="stats"></div>
+  <button id="again" class="go">PLAY AGAIN</button>
+</div>
+<script type="module" src="/src/king/main.js"></script>
+</body>
+</html>

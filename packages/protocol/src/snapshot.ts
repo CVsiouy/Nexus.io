@@ -69,7 +69,7 @@ const idx = <T,>(arr: readonly T[], v: T) => { const i = arr.indexOf(v); return 
 
 // ── Writer ───────────────────────────────────────────────────────────────────
 
-class Writer {
+export class Writer {
   buf: DataView;
   bytes: Uint8Array;
   o = 0;
@@ -96,7 +96,7 @@ class Writer {
   done() { return this.bytes.buffer.slice(0, this.o); }
 }
 
-class Reader {
+export class Reader {
   buf: DataView;
   bytes: Uint8Array;
   o = 0;

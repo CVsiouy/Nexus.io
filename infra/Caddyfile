@@ -59,7 +59,7 @@
 	root * /srv
 	file_server
 	encode zstd gzip
-	try_files {path} /index.html
+	try_files {path} {path}/index.html /index.html
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"

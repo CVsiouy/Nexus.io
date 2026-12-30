@@ -11,6 +11,6 @@
   "scripts": {
     "dev": "npm run dev --workspace @basewar/client",
     "build": "npm run build --workspace @basewar/client",
-    "test": "node --test packages/sim/test/ apps/client/test/"
+    "test": "node --test packages/sim/test/ packages/army-sim/test/ apps/client/test/"
   }
 }

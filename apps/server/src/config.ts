@@ -61,6 +61,27 @@ export const config = {
   telemetryDir: str('TELEMETRY_DIR', '/app/data'),
 };
 
+/**
+ * May this website connect?
+ *
+ * Entries are exact addresses, or "https://*.example.com" for every address
+ * directly or deeply under a domain. Game portals need that second form: they
+ * serve each game from its own sub-address, which can't be listed in advance.
+ * The dot is part of the match, so "https://evil-example.com" does not pass.
+ */
+export function originAllowed(origin: unknown, list: string[] = config.allowedOrigins): boolean {
+  if (list.length === 0) return true;               // development only
+  if (typeof origin !== 'string') return false;
+  return list.some((rule) => {
+    const star = rule.indexOf('://*.');
+    if (star < 0) return rule === origin;
+    const scheme = rule.slice(0, star + 3), tail = rule.slice(star + 4);
+    if (!origin.startsWith(scheme)) return false;
+    const host = origin.slice(scheme.length);
+    return /^[a-z0-9.-]+$/i.test(host) && host.length > tail.length && host.endsWith(tail);
+  });
+}
+
 /** Checked at boot: refuse to start misconfigured rather than fail subtly later. */
 export function validateConfig(log: (msg: string) => void): void {
   if (!config.isProd) return;

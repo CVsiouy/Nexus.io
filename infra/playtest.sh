@@ -62,6 +62,8 @@ ok "website running"
 
 say "Opening a public address for it"
 CLIENT_URL=$(wait_for_tunnel tunnel-client "website")
+# The new King + Army game lives at /king/; the bare address is the old game.
+CLIENT_URL="$CLIENT_URL/king/"
 ok "$CLIENT_URL"
 
 # ── 3. Check it actually works before telling anyone ────────────────────────
@@ -87,8 +89,8 @@ banner() {
 
      $CLIENT_URL
 
-   They enter a name and click PLAY ONLINE. Empty seats are filled by
-   bots, so it works with any number of people — you do not need all 8.
+   They enter a name and click PLAY. Bots fill the empty places, so it
+   works with any number of people.
 ╚════════════════════════════════════════════════════════════════════╝
 
   Also saved to:  data/playtest-link.txt
@@ -96,8 +98,8 @@ banner() {
   Watch the game live — in a SECOND terminal, not this one:
     ./basewar.sh logs
 
-  After the session:
-    ./basewar.sh analyse
+  Each time someone leaves, those logs show how many lives they played
+  and for how long ("player left").
 
 EOF
 }

@@ -2,7 +2,8 @@ import http from 'node:http';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ArenaRoom } from './ArenaRoom.js';
-import { config, validateConfig } from './config.js';
+import { ArmyRoom } from './ArmyRoom.js';
+import { config, validateConfig, originAllowed } from './config.js';
 import { log } from './log.js';
 import { renderMetrics, metricsContentType } from './metrics.js';
 import { parseFeedback, recordFeedback } from './telemetry.js';
@@ -34,7 +35,7 @@ const httpServer = http.createServer(async (req, res) => {
   // blocks POSTs to it unless we explicitly allow that origin. Only the sites
   // in ALLOWED_ORIGINS are permitted (any origin in development).
   const origin = req.headers.origin;
-  if (origin && (config.allowedOrigins.length === 0 || config.allowedOrigins.includes(origin))) {
+  if (origin && originAllowed(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }
@@ -105,6 +106,10 @@ const gameServer = new Server({
 // match with a free seat, or starts a new one — so a player never waits.
 gameServer.define('arena', ArenaRoom)
   .filterBy(['mode']);   // never put a Team-mode player into an FFA match
+
+// King + Army: arenas that never end. Fills one arena before opening the next, so
+// people meet each other rather than being spread thin among bots.
+gameServer.define('army', ArmyRoom).sortBy({ clients: -1 });
 
 validateConfig((msg) => log.warn(msg));
 

@@ -1,0 +1,10 @@
+{
+  "name": "@basewar/army-sim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "King + Army rules. Pure JavaScript: runs in a browser worker and on the server.",
+  "main": "./index.js",
+  "exports": { ".": "./index.js" },
+  "scripts": { "test": "node --test" }
+}

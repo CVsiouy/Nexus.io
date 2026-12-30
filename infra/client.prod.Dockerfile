@@ -21,12 +21,14 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY packages/sim/package.json      packages/sim/package.json
 COPY packages/protocol/package.json packages/protocol/package.json
+COPY packages/army-sim/package.json packages/army-sim/package.json
 COPY apps/client/package.json       apps/client/package.json
 
 RUN npm ci || npm install
 
 COPY packages/sim        packages/sim
 COPY packages/protocol   packages/protocol
+COPY packages/army-sim   packages/army-sim
 COPY apps/client         apps/client
 
 # Where the browser should look for the backend. Baked in at BUILD time because
